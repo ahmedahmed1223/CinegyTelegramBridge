@@ -6,9 +6,11 @@ namespace CinegyBridge.Web.Endpoints;
 
 public static class BulletinManagementEndpoints
 {
-    public static void MapBulletinManagementEndpoints(this IEndpointRouteBuilder app)
+    public static void MapBulletinManagementEndpoints(this IEndpointRouteBuilder app) =>
+        Map(app.MapGroup("/api/content/bulletins/management").WithTags("Bulletins").RequireAuthorization());
+
+    internal static void Map(RouteGroupBuilder api)
     {
-        var api = app.MapGroup("/api/content/bulletins/management").WithTags("Bulletins").RequireAuthorization();
         api.MapPost("/review", Review).Produces<BulletinManagementReview>()
             .Produces<ErrorResponse>(400).Produces<ErrorResponse>(403).Produces<ErrorResponse>(404)
             .Produces<ErrorResponse>(409).Produces<ErrorResponse>(503);
@@ -34,7 +36,7 @@ public static class BulletinManagementEndpoints
             "bulletin_invalid" => StatusCodes.Status400BadRequest,
             "forbidden" => StatusCodes.Status403Forbidden,
             "not_found" => StatusCodes.Status404NotFound,
-            "bulletin_stale" or "bulletin_empty" or "bulletin_on_air" or "content_disabled" => StatusCodes.Status409Conflict,
+            "integration_expired" or "bulletin_stale" or "bulletin_empty" or "bulletin_on_air" or "content_disabled" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status503ServiceUnavailable
         };
         return ApiErrors.Of(status, reply.Error);

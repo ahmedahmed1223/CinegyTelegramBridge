@@ -53,7 +53,8 @@ $allowList = @(
     'scripts\Install-BridgeService-NSSM.ps1', 'scripts\Uninstall-BridgeService-NSSM.ps1',
     'Run-Checks.ps1', 'Build-Release.ps1', 'scripts\Protect-BridgeSecrets.ps1', 'scripts\Test-BridgeReadiness.ps1', 'scripts\Test-ServiceLifecycle.ps1', 'scripts\Update-BridgeWeb.ps1', 'Modules\BridgeInstall.psm1',
     'config.example.json', 'templates.example.json',
-    'README.md', 'CHANGELOG.md', 'DEVELOPMENT-PLAN.md', 'RELEASE.md', 'docs\VERSION-6.md'
+    'README.md', 'CHANGELOG.md', 'DEVELOPMENT-PLAN.md', 'RELEASE.md', 'docs\VERSION-6.md',
+    'Web\NewsroomIntegration.md', 'Web\openapi.json', 'Newsroom-Web-UI-Guide.md'
 )
 $forbiddenNames = @('config.json', 'secrets.dpapi.json', 'templates.json', 'onair.json', 'audit.jsonl', 'bridge.log', 'schedule.json', 'autohide.json', 'template-reminders.json')
 $distributables = [ordered]@{}

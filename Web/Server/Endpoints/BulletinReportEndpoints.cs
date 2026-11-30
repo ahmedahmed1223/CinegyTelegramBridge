@@ -6,9 +6,11 @@ namespace CinegyBridge.Web.Endpoints;
 
 public static class BulletinReportEndpoints
 {
-    public static void MapBulletinReportEndpoints(this IEndpointRouteBuilder app)
+    public static void MapBulletinReportEndpoints(this IEndpointRouteBuilder app) =>
+        Map(app.MapGroup("/api/reports/bulletins").WithTags("Reports").RequireAuthorization());
+
+    internal static void Map(RouteGroupBuilder report)
     {
-        var report = app.MapGroup("/api/reports/bulletins").WithTags("Reports").RequireAuthorization();
         report.MapGet("", List).Produces<BulletinReportPage>()
             .Produces<ErrorResponse>(400).Produces<ErrorResponse>(403).Produces<ErrorResponse>(503);
         report.MapGet("/export", Export).Produces<BulletinReportExport>()

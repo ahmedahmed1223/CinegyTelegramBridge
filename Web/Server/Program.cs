@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 var options = WebOptions.FromConfiguration(builder.Configuration, builder.Environment);
@@ -56,8 +57,12 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         cookie.ExpireTimeSpan = SessionStore.IdleLimit;
         cookie.SlidingExpiration = true;
         cookie.EventsType = typeof(SessionCookieEvents);
-    });
+    })
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, NewsroomIntegrationAuth>(
+        NewsroomIntegrationAuth.SchemeName, _ => { });
 builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(NewsroomIntegrationAuth.SchemeName, policy =>
+        policy.AddAuthenticationSchemes(NewsroomIntegrationAuth.SchemeName).RequireAuthenticatedUser())
     .AddPolicy(AccountEndpoints.AdminPolicy, policy => policy.RequireRole("admin", "owner"));
 builder.Services.AddAntiforgery(antiforgery =>
 {
@@ -70,6 +75,11 @@ builder.Services.AddAntiforgery(antiforgery =>
 builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limiter.AddFixedWindowLimiter(NewsroomIntegrationAuth.SchemeName, limit =>
+    {
+        limit.PermitLimit = 180;
+        limit.Window = TimeSpan.FromMinutes(1);
+    });
     limiter.AddPolicy(AuthEndpoints.AuthRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
         ClientInfo.Address(http), _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
     // The Telegram sign-in page asks every two seconds for five minutes.
@@ -113,7 +123,8 @@ app.Use(async (http, next) =>
 {
     var method = http.Request.Method;
     var changesState = HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsDelete(method) || HttpMethods.IsPatch(method);
-    if (changesState && http.Request.Path.StartsWithSegments("/api"))
+    if (changesState && http.Request.Path.StartsWithSegments("/api") &&
+        http.GetEndpoint()?.Metadata.GetMetadata<NewsroomIntegrationEndpoint>() is null)
     {
         var antiforgery = http.RequestServices.GetRequiredService<IAntiforgery>();
         if (!await antiforgery.IsRequestValidAsync(http))
@@ -171,6 +182,7 @@ app.MapTemplateRegistryExportEndpoints();
 app.MapTemplateRegistryImportEndpoints();
 app.MapTemplateIssueEndpoints();
 app.MapContentEndpoints();
+app.MapNewsroomIntegrationEndpoints();
 // Client-side routes: any non-API path is the app.
 app.MapFallbackToFile("index.html", clientFiles);
 

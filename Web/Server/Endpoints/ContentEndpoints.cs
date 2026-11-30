@@ -4,7 +4,7 @@ using CinegyBridge.Web.Bridge;
 
 namespace CinegyBridge.Web.Endpoints;
 
-public static class ContentEndpoints
+public static partial class ContentEndpoints
 {
     public static void MapContentEndpoints(this IEndpointRouteBuilder app)
     {
@@ -187,7 +187,12 @@ public static class ContentEndpoints
         {
             actor = http.User.UserId(), request.Action, request.Revision, request.Id, request.Row, request.Timing
         }, http.RequestAborted);
-        if (reply.Ok) return TypedResults.NoContent();
+        if (reply.Ok)
+        {
+            if (http.GetEndpoint()?.Metadata.GetMetadata<NewsroomIntegrationEndpoint>() is null) return TypedResults.NoContent();
+            if (reply.Data.ValueKind != JsonValueKind.Object) return ApiErrors.Of(503, "bridge_outcome_unknown");
+            return TypedResults.Ok(reply.Data.Deserialize<UrgentWriteResult>(JsonDefaults.Options));
+        }
         return reply.Error switch
         {
             "forbidden" => ApiErrors.Of(403, reply.Error),
@@ -265,7 +270,7 @@ public static class ContentEndpoints
         "not_found" or "content_disabled" => ApiErrors.Of(404, reply.Error),
         "bulletin_invalid" or "bulletin_paste_invalid" or "bulletin_image_invalid" or "bulletin_schedule_invalid" => ApiErrors.Of(400, reply.Error),
         "bulletin_refused" => ApiErrors.Of(400, reply.Error, reply.Data.ValueKind == JsonValueKind.String ? reply.Data.GetString() : null),
-        "bulletin_stale" or "bulletin_on_air" or "bulletin_design_collision" or "bulletin_schedule_stale" or "bulletin_schedule_unavailable"
+        "integration_expired" or "bulletin_stale" or "bulletin_on_air" or "bulletin_design_collision" or "bulletin_schedule_stale" or "bulletin_schedule_unavailable"
             or "bulletin_playback_stale" or "bulletin_playback_unavailable" or "bulletin_playback_empty" or "bulletin_urgent_active"
             or "bulletin_playback_refused" or "bulletin_fields_busy" => ApiErrors.Of(409, reply.Error),
         "bulletin_save_failed" or "bridge_outcome_unknown" or "bulletin_schedule_save_failed" or "bulletin_schedule_clock"
@@ -286,7 +291,7 @@ public static class ContentEndpoints
             "forbidden" => ApiErrors.Of(403, reply.Error),
             "content_disabled" or "ticker_sheet_unconfigured" => ApiErrors.Of(404, reply.Error),
             "ticker_sheet_invalid" => ApiErrors.Of(400, reply.Error),
-            "ticker_locked" or "ticker_sheet_stale" or "ticker_sheet_busy" => ApiErrors.Of(409, reply.Error),
+            "integration_expired" or "ticker_locked" or "ticker_sheet_stale" or "ticker_sheet_busy" => ApiErrors.Of(409, reply.Error),
             "content_unreadable" or "ticker_sheet_unavailable" or "ticker_sheet_save_failed" or "ticker_sheet_schedule_cancelled" or "bridge_outcome_unknown" => ApiErrors.Of(503, reply.Error),
             _ => ApiErrors.BridgeUnavailable()
         };
@@ -307,7 +312,7 @@ public static class ContentEndpoints
             "forbidden" => ApiErrors.Of(403, reply.Error),
             "content_disabled" => ApiErrors.Of(404, reply.Error),
             "ticker_backup_invalid" => ApiErrors.Of(400, reply.Error),
-            "ticker_backup_stale" => ApiErrors.Of(409, reply.Error),
+            "integration_expired" or "ticker_backup_stale" => ApiErrors.Of(409, reply.Error),
             "ticker_backup_unreadable" or "ticker_backup_save_failed" or "ticker_backup_schedule_cancelled" or "bridge_outcome_unknown" => ApiErrors.Of(503, reply.Error),
             _ => ApiErrors.BridgeUnavailable()
         };
@@ -348,7 +353,7 @@ public static class ContentEndpoints
         {
             "forbidden" => ApiErrors.Of(403, reply.Error),
             "content_disabled" => ApiErrors.Of(404, reply.Error),
-            "ticker_stale" or "ticker_locked" or "ticker_conflict" or "ticker_lock_pending" or "ticker_scheduled_readonly" => ApiErrors.Of(409, reply.Error),
+            "integration_expired" or "ticker_stale" or "ticker_locked" or "ticker_conflict" or "ticker_lock_pending" or "ticker_scheduled_readonly" => ApiErrors.Of(409, reply.Error),
             "ticker_invalid" or "ticker_full" or "ticker_schedule_invalid" or "ticker_paste_invalid" or "ticker_paste_separator" => ApiErrors.Of(400, reply.Error),
             "content_unreadable" or "ticker_start_failed" or "ticker_publish_failed" or "ticker_lock_save_failed" or "bridge_outcome_unknown" => ApiErrors.Of(503, reply.Error),
             _ => ApiErrors.BridgeUnavailable()
@@ -369,7 +374,7 @@ public static class ContentEndpoints
             "refused" => ApiErrors.Of(400, reply.Error, reply.Data.ValueKind == JsonValueKind.String ? reply.Data.GetString() : null),
             "forbidden" => ApiErrors.Of(403, reply.Error),
             "content_disabled" or "urgent_rehearsal_unavailable" => ApiErrors.Of(404, reply.Error),
-            "urgent_stale" or "urgent_manual_hide_unconfirmed" or "urgent_rehearsal_busy" => ApiErrors.Of(409, reply.Error),
+            "integration_expired" or "urgent_stale" or "urgent_manual_hide_unconfirmed" or "urgent_rehearsal_busy" => ApiErrors.Of(409, reply.Error),
             "bridge_outcome_unknown" or "urgent_rehearsal_failed" => ApiErrors.Of(503, reply.Error),
             _ => ApiErrors.BridgeUnavailable(),
         };
@@ -388,7 +393,7 @@ public static class ContentEndpoints
             "urgent_timing_invalid" => ApiErrors.Of(400, reply.Error),
             "forbidden" => ApiErrors.Of(403, reply.Error),
             "content_disabled" => ApiErrors.Of(404, reply.Error),
-            "urgent_stale" or "urgent_timing_active" => ApiErrors.Of(409, reply.Error),
+            "integration_expired" or "urgent_stale" or "urgent_timing_active" => ApiErrors.Of(409, reply.Error),
             "urgent_timing_save_failed" or "bridge_outcome_unknown" => ApiErrors.Of(503, reply.Error),
             _ => ApiErrors.BridgeUnavailable()
         };
@@ -409,7 +414,7 @@ public static class ContentEndpoints
         {
             "forbidden" => ApiErrors.Of(403, reply.Error),
             "content_disabled" => ApiErrors.Of(404, reply.Error),
-            "urgent_stale" or "urgent_air_busy" or "urgent_stop_unconfirmed" => ApiErrors.Of(409, reply.Error),
+            "integration_expired" or "urgent_stale" or "urgent_air_busy" or "urgent_stop_unconfirmed" => ApiErrors.Of(409, reply.Error),
             "urgent_invalid" => ApiErrors.Of(400, reply.Error),
             "refused" => ApiErrors.Of(400, reply.Error, reply.Data.ValueKind == JsonValueKind.String ? reply.Data.GetString() : null),
             "bridge_outcome_unknown" => ApiErrors.Of(503, reply.Error),

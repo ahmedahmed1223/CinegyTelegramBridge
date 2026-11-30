@@ -15,6 +15,14 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.27
+
+The newsroom API now includes urgent rehearsal and timing, bulletin schedules and images, and ticker imports, backups and shared drafts. The [integration guide](Web/NewsroomIntegration.md) lists the endpoints, broadcast admission rules and client workflow.
+
+## Version 9.1.26
+
+An HTTPS integration API connects an external newsroom application to urgent stories, bulletins and the news ticker. It uses a dedicated web-only bridge identity and keeps remote playout opt-in. See the [newsroom integration guide](Web/NewsroomIntegration.md) for configuration, supported actions and retry behavior.
+
 ## Version 9.1.25
 
 The urgent exit timer works with configured display limits. It schedules normal exit before the hide deadline and keeps the hard hide available for the same scene if exit fails. The urgent card uses the earlier deadline for its countdown.

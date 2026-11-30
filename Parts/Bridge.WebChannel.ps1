@@ -363,6 +363,10 @@ function Invoke-WebChannelOperation {
     $op = [string](Get-JsonProp $Request 'op')
     $arguments = Get-JsonProp $Request 'args'
     if ($arguments -isnot [System.Collections.IDictionary]) { $arguments = @{} }
+    $integrationExpiry = Get-JsonProp $arguments 'integrationExpiresAt'
+    if ($null -ne $integrationExpiry -and [datetimeoffset]::UtcNow.ToUnixTimeMilliseconds() -ge [long]$integrationExpiry) {
+        return @{ ok = $false; error = 'integration_expired' }
+    }
     switch ($op) {
         'ping' { return @{ ok = $true; data = @{ version = $script:BridgeVersion } } }
         'login.register' { return Register-WebLoginRequest -Arguments $arguments }
@@ -2619,7 +2623,7 @@ function Invoke-WebUrgentWrite {
     if (-not $result.Success) { return @{ ok = $false; error = 'refused'; data = [string]$result.Error } }
     if (-not (Invoke-UrgentEdit -Result $result -ChatId $actor -Quiet)) { return @{ ok = $false; error = 'urgent_save_failed' } }
     Add-AuditEntry "Web urgent $action by $(Format-UserAuditActor -UserId $actor) ($id)"
-    return @{ ok = $true }
+    return @{ ok = $true; data = @{ id = $id; revision = [int](Get-JsonProp $script:UrgentBoard 'Revision') } }
 }
 
 function Get-WebTickerSheetAdmission {
@@ -2732,6 +2736,10 @@ function Invoke-WebTickerSheet {
     }
     if ($token -cne [string](Get-JsonProp $Arguments 'review') -or -not $summary.Changed) {
         return @{ ok = $false; error = 'ticker_sheet_stale' }
+    }
+    $integrationExpiry = Get-JsonProp $Arguments 'integrationExpiresAt'
+    if ($null -ne $integrationExpiry -and [datetimeoffset]::UtcNow.ToUnixTimeMilliseconds() -ge [long]$integrationExpiry) {
+        return @{ ok = $false; error = 'integration_expired' }
     }
     if ([Diagnostics.Stopwatch]::GetTimestamp() -ge $Deadline) { return @{ ok = $false; error = 'ticker_sheet_unavailable' } }
     if ($target -eq 'draft') {

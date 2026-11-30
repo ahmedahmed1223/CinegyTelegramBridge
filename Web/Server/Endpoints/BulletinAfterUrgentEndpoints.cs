@@ -6,9 +6,11 @@ namespace CinegyBridge.Web.Endpoints;
 
 public static class BulletinAfterUrgentEndpoints
 {
-    public static void MapBulletinAfterUrgentEndpoints(this IEndpointRouteBuilder app)
+    public static void MapBulletinAfterUrgentEndpoints(this IEndpointRouteBuilder app) =>
+        Map(app.MapGroup("/api/content/bulletins/after-urgent").WithTags("Bulletins").RequireAuthorization());
+
+    internal static void Map(RouteGroupBuilder api)
     {
-        var api = app.MapGroup("/api/content/bulletins/after-urgent").WithTags("Bulletins").RequireAuthorization();
         api.MapPost("/review", Review).Produces<BulletinAfterUrgentReview>()
             .Produces<ErrorResponse>(400).Produces<ErrorResponse>(403).Produces<ErrorResponse>(404)
             .Produces<ErrorResponse>(409).Produces<ErrorResponse>(503);
@@ -34,7 +36,7 @@ public static class BulletinAfterUrgentEndpoints
             "bulletin_invalid" => StatusCodes.Status400BadRequest,
             "forbidden" => StatusCodes.Status403Forbidden,
             "not_found" => StatusCodes.Status404NotFound,
-            "bulletin_stale" or "bulletin_on_air" or "content_disabled" or "bulletin_playback_empty" or
+            "integration_expired" or "bulletin_stale" or "bulletin_on_air" or "content_disabled" or "bulletin_playback_empty" or
                 "bulletin_playback_unavailable" or "bulletin_urgent_gone" or "bulletin_urgent_unconfirmed" or
                 "bulletin_schedule_clock" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status503ServiceUnavailable

@@ -1,0 +1,140 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using CinegyBridge.Web.Auth;
+using CinegyBridge.Web.Bridge;
+
+namespace CinegyBridge.Web.Endpoints;
+
+internal sealed class NewsroomIntegrationEndpoint;
+
+public static partial class ContentEndpoints
+{
+    public static void MapNewsroomIntegrationEndpoints(this IEndpointRouteBuilder app)
+    {
+        var api = app.MapGroup("/api/integrations/newsroom/v1")
+            .WithTags("Newsroom integration")
+            .WithMetadata(new NewsroomIntegrationEndpoint())
+            .RequireAuthorization(NewsroomIntegrationAuth.SchemeName)
+            .RequireRateLimiting(NewsroomIntegrationAuth.SchemeName)
+            .AddEndpointFilter(AdmitIntegrationRequest);
+
+        api.MapGet("/urgent", (int? page, string? search, IBridgeChannel bridge, HttpContext http) =>
+            List("urgent", page, search, null, bridge, http)).Produces<ContentPage>();
+        api.MapPost("/urgent", WriteUrgent).Produces<UrgentWriteResult>();
+        api.MapGet("/urgent/manual", (IBridgeChannel bridge, HttpContext http) =>
+            UrgentManual(new("status"), bridge, http)).Produces<UrgentManualResponse>();
+        api.MapPost("/urgent/manual", UrgentManual).Produces<UrgentManualResponse>();
+        api.MapGet("/urgent/playback", (IBridgeChannel bridge, HttpContext http) =>
+            UrgentPlayback(new("status"), bridge, http)).Produces<UrgentPlaybackResponse>();
+        api.MapPost("/urgent/playback", UrgentPlayback).Produces<UrgentPlaybackResponse>();
+        api.MapGet("/urgent/timing", (IBridgeChannel bridge, HttpContext http) =>
+            UrgentTiming(new("status"), bridge, http)).Produces<UrgentTimingState>();
+        api.MapPost("/urgent/timing", UrgentTiming).Produces<UrgentTimingState>();
+        api.MapPost("/urgent/layers/{layer:int}/exit-timer", AirTimerEndpoints.Timer).Produces<AirTimerResult>();
+
+        api.MapGet("/bulletins", (int? page, string? search, IBridgeChannel bridge, HttpContext http) =>
+            List("bulletins", page, search, null, bridge, http)).Produces<ContentPage>();
+        api.MapGet("/bulletins/designs", GetBulletinDesigns).Produces<BulletinDesignOptions>();
+        api.MapGet("/bulletins/{id}/editor", (string id, int? page, IBridgeChannel bridge, HttpContext http) =>
+            EditBulletin(new("read", Id: id, Page: page), bridge, http)).Produces<BulletinEditor>();
+        api.MapPost("/bulletins/editor", EditBulletin).Produces<BulletinEditor>();
+        api.MapGet("/bulletins/{id}/playback", (string id, IBridgeChannel bridge, HttpContext http) =>
+            ControlBulletinPlayback(new("status", id), bridge, http)).Produces<BulletinPlayback>();
+        api.MapPost("/bulletins/playback", ControlBulletinPlayback).Produces<BulletinPlayback>();
+        api.MapGet("/bulletins/{id}/schedule", (string id, int? page, IBridgeChannel bridge, HttpContext http) =>
+            ScheduleBulletin(new("list", id, Page: page), bridge, http)).Produces<BulletinSchedulePage>();
+        api.MapPost("/bulletins/schedule", ScheduleBulletin).Produces<BulletinSchedulePage>();
+        api.MapGet("/bulletins/preview", PreviewBulletin).Produces<BulletinPreview>();
+        api.MapPost("/bulletins/paste", PasteBulletin).Produces<BulletinPasteResult>();
+        var bulletinMedia = api.MapGroup("/bulletins").WithMetadata(new EditorialUpload());
+        BulletinPhotoEndpoints.Map(bulletinMedia);
+        BulletinSceneImageEndpoints.Map(bulletinMedia);
+        BulletinManagementEndpoints.Map(api.MapGroup("/bulletins/management"));
+        BulletinAfterUrgentEndpoints.Map(api.MapGroup("/bulletins/after-urgent"));
+        BulletinReportEndpoints.Map(api.MapGroup("/reports/bulletins"));
+        TickerReportEndpoints.Map(api.MapGroup("/reports/ticker"));
+
+        api.MapGet("/ticker", (int? pausedPage, IBridgeChannel bridge, HttpContext http) =>
+            TickerEditor(new("status", PausedPage: pausedPage), bridge, http)).Produces<TickerEditorState>();
+        api.MapGet("/ticker/published", (int? page, string? search, IBridgeChannel bridge, HttpContext http) =>
+            List("ticker", page, search, null, bridge, http)).Produces<ContentPage>();
+        api.MapPost("/ticker", TickerEditor).Produces<TickerEditorState>();
+        api.MapGet("/ticker/sets", (IBridgeChannel bridge, HttpContext http) =>
+            TickerSets(new("status"), bridge, http)).Produces<TickerSetsState>();
+        api.MapPost("/ticker/sets", TickerSets).Produces<TickerSetsState>();
+        api.MapGet("/ticker/backups", (int? page, IBridgeChannel bridge, HttpContext http) =>
+            TickerBackups(new("list", Page: page), bridge, http)).Produces<TickerBackupResponse>();
+        api.MapPost("/ticker/backups", TickerBackups).Produces<TickerBackupResponse>().Produces(204);
+        api.MapPost("/ticker/sheet", TickerSheet).Produces<TickerSheetPreview>().Produces(204);
+        TickerTxtEndpoints.Map(api.MapGroup("/ticker").WithMetadata(new EditorialUpload()));
+    }
+
+    private static ValueTask<object?> AdmitIntegrationRequest(EndpointFilterInvocationContext request, EndpointFilterDelegate next)
+    {
+        var http = request.HttpContext;
+        http.Response.Headers.CacheControl = "no-store";
+        if (HttpMethods.IsGet(http.Request.Method)) return next(request);
+
+        var access = request.Arguments.Select(ClassifyIntegrationCommand).FirstOrDefault(value => value != IntegrationAccess.Unknown);
+        if (access == IntegrationAccess.Unknown && http.GetEndpoint()?.Metadata.GetMetadata<EditorialUpload>() is not null)
+            access = IntegrationAccess.Edit;
+        if (access == IntegrationAccess.Unknown)
+            return ValueTask.FromResult<object?>(ApiErrors.Of(400, "integration_action_invalid"));
+        if (access == IntegrationAccess.Edit) return next(request);
+        if (!http.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("NewsroomIntegration:AllowAir"))
+            return ValueTask.FromResult<object?>(ApiErrors.Of(403, "integration_air_disabled"));
+
+        var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        if (!long.TryParse(http.Request.Headers["X-Command-Expires-At"].ToString(), NumberStyles.None,
+                CultureInfo.InvariantCulture, out var expires) ||
+            expires <= now.ToUnixTimeMilliseconds() || expires > now.AddSeconds(15).ToUnixTimeMilliseconds())
+            return ValueTask.FromResult<object?>(ApiErrors.Of(400, "integration_expiry_invalid"));
+
+        var index = request.Arguments.IndexOf(request.Arguments.First(value => value is IBridgeChannel));
+        request.Arguments[index] = new ExpiringIntegrationChannel((IBridgeChannel)request.Arguments[index]!, expires);
+        return next(request);
+    }
+
+    private static IntegrationAccess ClassifyIntegrationCommand(object? command) => command switch
+        {
+            UrgentWriteRequest { Action: "add" or "update" or "remove" or "up" or "down" or "timing" } => IntegrationAccess.Edit,
+            UrgentManualRequest { Action: "options" or "preview" or "rehearse-preview" } => IntegrationAccess.Edit,
+            UrgentManualRequest { Action: "show" or "hide" or "rehearse" } => IntegrationAccess.Air,
+            UrgentTimingRequest { Action: "save" } => IntegrationAccess.Air,
+            AirTimerCommand { Action: "inspectExit" or "previewExit" } => IntegrationAccess.Edit,
+            AirTimerCommand { Action: "applyExit" } => IntegrationAccess.Air,
+            UrgentPlaybackRequest { Action: "preview" or "preview-selected" } => IntegrationAccess.Edit,
+            UrgentPlaybackRequest { Action: "start" or "start-selected" or "pause" or "resume" or "skip" or "stop" } => IntegrationAccess.Air,
+            BulletinEditRequest { Action: "create" or "copy" or "rename" or "design" or "timing" or "add" or "update"
+                or "remove" or "up" or "down" or "skip" } => IntegrationAccess.Edit,
+            BulletinPlaybackRequest { Action: "review" } => IntegrationAccess.Edit,
+            BulletinPlaybackRequest { Action: "start" or "stop" } => IntegrationAccess.Air,
+            BulletinScheduleRequest { Action: "add" or "cancel" } => IntegrationAccess.Air,
+            BulletinPasteRequest { Action: "preview" or "commit" } => IntegrationAccess.Edit,
+            BulletinManagementReviewCommand or BulletinAfterUrgentReviewCommand => IntegrationAccess.Edit,
+            BulletinManagementConfirmCommand or BulletinAfterUrgentConfirmCommand => IntegrationAccess.Air,
+            TickerDraftRequest { Action: "start" or "start_shared" or "add" or "update" or "remove" or "move" or "up" or "down"
+                or "discard" or "clear" or "pause" or "resume" or "share" or "handover" or "review_conflict"
+                or "preview_paste" or "apply_paste" or "request_lock" or "approve_lock" or "deny_lock" or "force_release" } => IntegrationAccess.Edit,
+            TickerDraftRequest { Action: "publish" or "append" or "replace" or "schedule" or "unschedule" } => IntegrationAccess.Air,
+            TickerSetRequest { Action: "save" or "replace" or "load" or "delete" } => IntegrationAccess.Edit,
+            TickerBackupRequest { Action: "preview" } or TickerSheetRequest { Action: "preview" } => IntegrationAccess.Edit,
+            TickerBackupRequest { Action: "restore" } or TickerSheetRequest { Action: "apply", Target: "air" } => IntegrationAccess.Air,
+            TickerSheetRequest { Action: "apply", Target: "draft" } => IntegrationAccess.Edit,
+            _ => IntegrationAccess.Unknown,
+        };
+
+    private sealed class EditorialUpload;
+    private enum IntegrationAccess { Unknown, Edit, Air }
+
+    private sealed class ExpiringIntegrationChannel(IBridgeChannel channel, long expires) : IBridgeChannel
+    {
+        public Task<BridgeReply> SendAsync(string op, object? args, CancellationToken cancellationToken)
+        {
+            var arguments = JsonSerializer.SerializeToNode(args, JsonDefaults.Options)!.AsObject();
+            arguments["integrationExpiresAt"] = JsonValue.Create(expires);
+            return channel.SendAsync(op, arguments, cancellationToken);
+        }
+    }
+}

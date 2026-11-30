@@ -121,6 +121,7 @@ public sealed record UrgentRowInput(Dictionary<string, string> Values, bool Enab
 public sealed record UrgentItemTiming(int IntervalSeconds, int Repeats, string Mode);
 public sealed record UrgentItemTimingInput(int? IntervalSeconds, int? Repeats, string? Mode);
 public sealed record UrgentWriteRequest(string Action, int Revision, string? Id = null, UrgentRowInput? Row = null, UrgentItemTimingInput? Timing = null);
+public sealed record UrgentWriteResult(string Id, int Revision);
 public sealed record UrgentPlaybackRequest(string Action, string[]? SelectedIds = null, string? Review = null, string? RunId = null, int? Step = null, string? Mode = null);
 public sealed record UrgentRunStatus(string Id, string State, int Step, int StepCount, string Current, string Next);
 public sealed record UrgentPreviewStep(string Text, double StartSeconds, double HoldSeconds);

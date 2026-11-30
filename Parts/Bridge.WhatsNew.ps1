@@ -31,6 +31,8 @@ function Get-WhatsNewSectionsEn {
         in an English note.
     #>
     return @(
+                @{ Version = '9.1.27'; Items = @('The connected newsroom app can now manage urgent timing and rehearsals, schedule bulletins, and import, publish or restore ticker stories.') },
+                @{ Version = '9.1.26'; Items = @('Connect an external newsroom app to prepare urgents, bulletins and ticker stories. A separate option enables remote playout.') },
                 @{ Version = '9.1.25'; Items = @('Schedule urgent exit before the configured hide deadline even when the template has a display limit. The urgent card shows the next deadline.') },
                 @{ Version = '9.1.24'; Items = @('Live text review recognizes the configured local template registry path. The live urgent panel shows elapsed and remaining time and offers exit after 15, 30, 60, or a custom number of seconds.') },
                 @{ Version = '9.1.23'; Items = @('Live text review checks completed bulletin records when Cinegy still reports the old item. You can review and confirm a text-only change when the other scene has no matching fields.') },
@@ -423,6 +425,8 @@ function Get-WhatsNewSections {
     #>
     if ((Get-BridgeLanguage) -eq 'en') { return @(Get-WhatsNewSectionsEn) }
     return @(
+                @{ Version = '9.1.27'; Items = @('يمكن من برنامج التحرير المتصل ضبط توقيت العواجل وتجربة عرضها، وجدولة الموجز، واستيراد أخبار الشريط ونشرها واستعادتها.') },
+                @{ Version = '9.1.26'; Items = @('اربط برنامج التحرير الخارجي لإعداد العواجل والموجز وأخبار الشريط. يمكن تفعيل التحكم بالبث عن بُعد من إعداد مستقل.') },
                 @{ Version = '9.1.25'; Items = @('اضبط مؤقّت خروج العاجل قبل موعد الإخفاء حتى عند وجود حد أقصى لمدة العرض. تعرض البطاقة الوقت حتى أقرب موعد.') },
                 @{ Version = '9.1.24'; Items = @('تستخدم معاينة تصحيح النص مسار سجل القوالب المحلي المضبوط في المحطة. اضبط مؤقّت خروج العاجل بعد ١٥ أو ٣٠ أو ٦٠ ثانية أو مدة أخرى وتابع مدة العرض والوقت المتبقي في بطاقته.') },
                 @{ Version = '9.1.23'; Items = @('تتحقق معاينة النص من سجل الموجز المكتمل إذا استمر Cinegy في الإبلاغ عن مشهده. يظهر زر تأكيد تحديث النص عند التحقق من عدم تداخل حقوله مع العاجل.') },

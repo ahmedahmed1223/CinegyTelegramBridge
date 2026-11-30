@@ -192,7 +192,12 @@ Describe 'Web channel: the pipe' {
                 Wait-WebChannelSignal -Milliseconds 50
                 Invoke-WebChannelRequests
             }
-            try { return [string](@($client.EndInvoke($handle))[-1]) }
+            try {
+                $replies = @($client.EndInvoke($handle))
+                if ($client.HadErrors) { throw $client.Streams.Error[0] }
+                if ($replies.Count -eq 0) { throw 'The web pipe closed without a reply.' }
+                return [string]$replies[-1]
+            }
             finally { $client.Dispose() }
         }
         $script:WebChannelPipeName = "CinegyTelegramBridge.Web.Test.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 6))"
@@ -5479,6 +5484,15 @@ Describe 'Web channel: the pipe' {
         }
     }
 
+    It 'rejects an expired newsroom command before it reaches urgent playout' {
+        Mock Invoke-WebUrgentManual { throw 'The expired command reached playout.' }
+        $reply = Invoke-WebChannelOperation -Request @{
+            op = 'urgent.manual'; args = @{ actor = 4321; action = 'show'; integrationExpiresAt = [long]1 }
+        }
+        $reply.error | Should -Be 'integration_expired'
+        Should -Invoke Invoke-WebUrgentManual -Times 0 -Exactly
+    }
+
     It 'saves template fields as columns and rejects stale edits made after the board changed' {
         Mock Test-Authorized { $UserId -in 4321,4322 }
         Mock Test-UrgentBoardAvailable { $true }
@@ -5501,6 +5515,8 @@ Describe 'Web channel: the pipe' {
             $created = (Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $add) | ConvertFrom-Json
             $created.ok | Should -BeTrue
             $row = $script:UrgentBoard.Items[0]
+            $created.data.id | Should -Be $row.Id
+            $created.data.revision | Should -Be $script:UrgentBoard.Revision
             $row.Title | Should -Be 'تنبيه'
             $row.Text | Should -Be 'خبر جديد'
             $row.UpdatedBy | Should -Be 4321

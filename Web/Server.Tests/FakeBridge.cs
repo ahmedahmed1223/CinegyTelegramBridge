@@ -139,7 +139,7 @@ public sealed class FakeBridge : IBridgeChannel
                 ? Reply("""{"state":"stopped","revision":"review","enabled":true,"configured":true,"canStart":true,"canStop":false,"canEditDestination":true,"outcome":""}""")
                 : Reply("""{"state":"starting","revision":"next","enabled":true,"configured":true,"canStart":false,"canStop":true,"outcome":"starting"}"""),
             "urgent.write" => a.GetProperty("revision").GetInt32() == 3
-                ? Reply("null")
+                ? Reply("""{"id":"urgent-one","revision":4}""")
                 : new BridgeReply(false, default, "urgent_stale"),
             _ => new BridgeReply(false, default, "unknown_op"),
         });

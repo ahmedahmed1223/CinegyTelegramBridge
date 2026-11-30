@@ -6,9 +6,11 @@ namespace CinegyBridge.Web.Endpoints;
 
 public static class TickerReportEndpoints
 {
-    public static void MapTickerReportEndpoints(this IEndpointRouteBuilder app)
+    public static void MapTickerReportEndpoints(this IEndpointRouteBuilder app) =>
+        Map(app.MapGroup("/api/reports/ticker").WithTags("Reports").RequireAuthorization());
+
+    internal static void Map(RouteGroupBuilder report)
     {
-        var report = app.MapGroup("/api/reports/ticker").WithTags("Reports").RequireAuthorization();
         report.MapGet("", Read).Produces<TickerReportResponse>()
             .Produces<ErrorResponse>(400).Produces<ErrorResponse>(403).Produces<ErrorResponse>(503);
         report.MapGet("/export", Export).Produces<TickerReportExport>()

@@ -3662,6 +3662,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/newsroom-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewsroomKeysResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewsroomKeyRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedNewsroomKey"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/newsroom-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions": {
         parameters: {
             query?: never;
@@ -15520,6 +15640,10 @@ export interface components {
             userId: number | null;
             role: string | null;
         };
+        CreatedNewsroomKey: {
+            key: components["schemas"]["NewsroomKeyResponse"];
+            token: string;
+        };
         CurrentUser: {
             /** Format: int64 */
             id: number;
@@ -15798,6 +15922,29 @@ export interface components {
         };
         ManagedRestartReviewCommand: {
             id: string;
+        };
+        NewsroomKeyPermissions: {
+            urgent: string;
+            bulletins: string;
+            ticker: string;
+        };
+        NewsroomKeyRequest: {
+            label: string;
+            username: string;
+            permissions: components["schemas"]["NewsroomKeyPermissions"];
+        };
+        NewsroomKeyResponse: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            username: string;
+            permissions: components["schemas"]["NewsroomKeyPermissions"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        NewsroomKeysResponse: {
+            keys: components["schemas"]["NewsroomKeyResponse"][];
+            airEnabled: boolean;
         };
         OperationMetrics: {
             /** Format: int64 */

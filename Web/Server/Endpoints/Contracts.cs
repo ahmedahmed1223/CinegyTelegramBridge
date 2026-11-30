@@ -178,6 +178,12 @@ public sealed record WebAccountResponse(
 
 public sealed record AccountsResponse(IReadOnlyList<WebAccountResponse> Accounts, IReadOnlyList<BridgeUserResponse> BridgeUsers);
 
+public sealed record NewsroomKeyPermissions(string Urgent, string Bulletins, string Ticker);
+public sealed record NewsroomKeyRequest(string Label, string Username, NewsroomKeyPermissions Permissions);
+public sealed record NewsroomKeyResponse(Guid Id, string Label, string Username, NewsroomKeyPermissions Permissions, DateTimeOffset CreatedAt);
+public sealed record NewsroomKeysResponse(IReadOnlyList<NewsroomKeyResponse> Keys, bool AirEnabled);
+public sealed record CreatedNewsroomKey(NewsroomKeyResponse Key, string Token);
+
 /// <summary>Kind is "telegram" (a password for an existing bot user, by
 /// <see cref="UserId"/>) or "webOnly" (a new person with a <see cref="Role"/>).</summary>
 public sealed record CreateAccountRequest(string Kind, string Username, string Password, string? DisplayName, long? UserId, string? Role);

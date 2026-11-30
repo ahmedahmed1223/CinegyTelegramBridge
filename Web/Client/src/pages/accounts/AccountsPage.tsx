@@ -14,6 +14,7 @@ import { useNow } from '../../hooks/useNow'
 import { formatDateTime } from '../../lib/time'
 import { CreateAccountModal } from './CreateAccountModal'
 import { ResetPasswordModal } from './ResetPasswordModal'
+import { NewsroomKeysPanel } from './NewsroomKeysPanel'
 
 type Account = Schemas['WebAccountResponse']
 const accountsKey = ['accounts'] as const
@@ -30,6 +31,7 @@ export function AccountsPage() {
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('')
   const [sort, setSort] = useState('name')
+  const [showKeys, setShowKeys] = useState(false)
   const now = useNow(30_000)
   const accounts = useQuery({
     queryKey: accountsKey,
@@ -87,10 +89,17 @@ export function AccountsPage() {
     })
   }
 
+  if (showKeys) return <NewsroomKeysPanel
+    accounts={allAccounts.filter(account => account.webOnly && account.role === 'operator')}
+    onBack={() => setShowKeys(false)}
+  />
+
   return (
     <Stack gap="lg">
       <PageHeader title="الحسابات" description="إدارة حسابات الويب وكلمات المرور والصلاحيات." actions={
         <Group gap="xs">
+          <Button variant="default" leftSection={<IconKey size={18} />} disabled={!accounts.data}
+            onClick={() => setShowKeys(true)}>مفاتيح API</Button>
           {accounts.data && <Button variant="default" leftSection={<IconRefresh size={16} />} loading={accounts.isFetching}
             onClick={() => void accounts.refetch()}>تحديث</Button>}
           <Button leftSection={<IconPlus size={18} />} onClick={create.open} disabled={!accounts.data}>حساب جديد</Button>

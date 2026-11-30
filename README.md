@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.28
+
+Administrators can issue and revoke newsroom API keys in Accounts. Each key belongs to a web-only operator and grants its own read, edit, or broadcast permissions for urgents, bulletins, and ticker. The original token is shown once. See the [integration guide](Web/NewsroomIntegration.md).
+
 ## Version 9.1.27
 
 The newsroom API now includes urgent rehearsal and timing, bulletin schedules and images, and ticker imports, backups and shared drafts. The [integration guide](Web/NewsroomIntegration.md) lists the endpoints, broadcast admission rules and client workflow.

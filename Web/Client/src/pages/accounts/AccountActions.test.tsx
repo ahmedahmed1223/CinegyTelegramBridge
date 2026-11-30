@@ -130,3 +130,40 @@ it('keeps the account visible and asks for a refresh when a deletion cannot be c
   fireEvent.click(screen.getByRole('button', { name: 'تحديث' }))
   expect(await screen.findByText('لا حسابات بكلمة مرور بعد')).toBeInTheDocument()
 })
+
+it('issues a key with the chosen permissions and removes the token when dismissed', async () => {
+  const account = {
+    username: 'madar', userId: 9000000000000001, displayName: 'Madar', webOnly: true, role: 'operator',
+    createdAt: '2026-11-30T09:00:00Z', lastLoginAt: null, lockedUntil: null,
+  }
+  const issued = {
+    id: '24522a19-2dd0-47af-8f95-efefcfcc217c', label: 'Madar API', username: 'madar',
+    createdAt: account.createdAt, permissions: { urgent: 'read', bulletins: 'none', ticker: 'edit' },
+  }
+  vi.mocked(api.GET)
+    .mockResolvedValueOnce({ data: { accounts: [account], bridgeUsers: [] }, response: new Response() })
+    .mockResolvedValueOnce({ data: { keys: [], airEnabled: false }, response: new Response() })
+    .mockResolvedValueOnce({ data: { keys: [issued], airEnabled: false }, response: new Response() })
+  vi.mocked(api.POST).mockResolvedValueOnce({ data: { key: issued, token: 'F'.repeat(64) }, response: new Response(null, { status: 201 }) })
+  renderAuthenticated(<AccountsPage />)
+
+  const keys = screen.getByRole('button', { name: 'مفاتيح API' })
+  await waitFor(() => expect(keys).toBeEnabled())
+  fireEvent.click(keys)
+  const create = screen.getByRole('button', { name: 'مفتاح جديد' })
+  await waitFor(() => expect(create).toBeEnabled())
+  fireEvent.click(create)
+  fireEvent.change(screen.getByLabelText(/اسم المفتاح/), { target: { value: 'Madar API' } })
+  fireEvent.change(screen.getByLabelText('العواجل'), { target: { value: 'read' } })
+  fireEvent.change(screen.getByLabelText('شريط الأخبار'), { target: { value: 'edit' } })
+  expect(within(screen.getByLabelText('العواجل')).getByRole('option', { name: 'قراءة وتحرير وبث' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'إنشاء المفتاح' }))
+
+  expect(await screen.findByDisplayValue('F'.repeat(64))).toBeVisible()
+  expect(api.POST).toHaveBeenCalledWith('/api/accounts/newsroom-keys', {
+    body: { label: 'Madar API', username: 'madar', permissions: { urgent: 'read', bulletins: 'none', ticker: 'edit' } },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'تم' }))
+  expect(screen.queryByDisplayValue('F'.repeat(64))).not.toBeInTheDocument()
+  expect(await screen.findByText('Madar API')).toBeVisible()
+})

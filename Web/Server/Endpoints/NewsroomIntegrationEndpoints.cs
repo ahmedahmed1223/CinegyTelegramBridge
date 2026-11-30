@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CinegyBridge.Web.Auth;
@@ -74,15 +75,18 @@ public static partial class ContentEndpoints
     {
         var http = request.HttpContext;
         http.Response.Headers.CacheControl = "no-store";
-        if (HttpMethods.IsGet(http.Request.Method)) return next(request);
-
-        var access = request.Arguments.Select(ClassifyIntegrationCommand).FirstOrDefault(value => value != IntegrationAccess.Unknown);
+        var access = HttpMethods.IsGet(http.Request.Method) ? IntegrationAccess.Read :
+            request.Arguments.Select(ClassifyIntegrationCommand).FirstOrDefault(value => value != IntegrationAccess.Unknown);
         if (access == IntegrationAccess.Unknown && http.GetEndpoint()?.Metadata.GetMetadata<EditorialUpload>() is not null)
             access = IntegrationAccess.Edit;
         if (access == IntegrationAccess.Unknown)
             return ValueTask.FromResult<object?>(ApiErrors.Of(400, "integration_action_invalid"));
-        if (access == IntegrationAccess.Edit) return next(request);
-        if (!http.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("NewsroomIntegration:AllowAir"))
+        var managed = http.User.HasClaim(claim => claim.Type == NewsroomIntegrationAuth.KeyIdClaim);
+        if (managed && !ManagedKeyAllows(http, access))
+            return ValueTask.FromResult<object?>(ApiErrors.Of(403, "integration_key_scope"));
+        if (access != IntegrationAccess.Air) return next(request);
+        var config = http.RequestServices.GetRequiredService<IConfiguration>();
+        if (!(managed ? NewsroomIntegrationAuth.ManagedAirEnabled(config) : config.GetValue<bool>("NewsroomIntegration:AllowAir")))
             return ValueTask.FromResult<object?>(ApiErrors.Of(403, "integration_air_disabled"));
 
         var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
@@ -94,6 +98,23 @@ public static partial class ContentEndpoints
         var index = request.Arguments.IndexOf(request.Arguments.First(value => value is IBridgeChannel));
         request.Arguments[index] = new ExpiringIntegrationChannel((IBridgeChannel)request.Arguments[index]!, expires);
         return next(request);
+    }
+
+    private static bool ManagedKeyAllows(HttpContext http, IntegrationAccess required)
+    {
+        if (!http.Request.Path.StartsWithSegments("/api/integrations/newsroom/v1", out var path)) return false;
+        var section = path.StartsWithSegments("/urgent") ? "urgent" :
+            path.StartsWithSegments("/bulletins") || path.StartsWithSegments("/reports/bulletins") ? "bulletins" :
+            path.StartsWithSegments("/ticker") || path.StartsWithSegments("/reports/ticker") ? "ticker" : "";
+        if (section.Length == 0) return false;
+        var granted = http.User.FindFirstValue(NewsroomIntegrationAuth.PermissionPrefix + section) switch
+        {
+            "read" => IntegrationAccess.Read,
+            "edit" => IntegrationAccess.Edit,
+            "air" => IntegrationAccess.Air,
+            _ => IntegrationAccess.Unknown,
+        };
+        return granted >= required;
     }
 
     private static IntegrationAccess ClassifyIntegrationCommand(object? command) => command switch
@@ -126,7 +147,7 @@ public static partial class ContentEndpoints
         };
 
     private sealed class EditorialUpload;
-    private enum IntegrationAccess { Unknown, Edit, Air }
+    private enum IntegrationAccess { Unknown, Read, Edit, Air }
 
     private sealed class ExpiringIntegrationChannel(IBridgeChannel channel, long expires) : IBridgeChannel
     {

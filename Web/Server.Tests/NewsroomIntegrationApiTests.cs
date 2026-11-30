@@ -96,6 +96,45 @@ public sealed class NewsroomIntegrationApiTests
             call.Op is "bulletin.schedule" or "ticker.backups" or "air.timer");
     }
 
+    [Fact]
+    public async Task ManagedKeysEnforcePerSectionPermissionsAndCanBeRevoked()
+    {
+        const string keysPath = "/api/accounts/newsroom-keys";
+        using var app = new WebApp();
+        var admin = await app.SignedInAsync("admin", WebApp.Admin);
+        var browserOperator = await app.SignedInAsync("operator", WebApp.Operator);
+        var accountResponse = await admin.PostAsync("/api/accounts",
+            new CreateAccountRequest("webOnly", "madar", "a long enough password", "Madar", null, "operator"));
+        accountResponse.EnsureSuccessStatusCode();
+
+        var request = new NewsroomKeyRequest("Madar", "madar", new("read", "none", "edit"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await browserOperator.PostAsync(keysPath, request)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync(keysPath, request with { Username = "admin" })).StatusCode);
+
+        var response = await admin.PostAsync(keysPath, request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var issued = (await response.Content.ReadFromJsonAsync<CreatedNewsroomKey>())!;
+        Assert.Equal(64, issued.Token.Length);
+        var listing = await admin.Client.GetStringAsync(keysPath);
+        Assert.Contains(issued.Key.Id.ToString(), listing);
+        Assert.DoesNotContain(issued.Token, listing);
+        var stored = await File.ReadAllTextAsync(Path.Combine(app.Root, "logs", "web", "newsroom-api-keys.json"));
+        Assert.DoesNotContain(issued.Token, stored);
+        Assert.Contains(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(issued.Token))), stored);
+
+        using var client = CreateClient(app);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", issued.Token);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(Root + "/urgent")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Root + "/bulletins")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Root + "/urgent",
+            new { action = "add", revision = 3 })).StatusCode);
+        Assert.DoesNotContain(app.Bridge.Calls, call => call.Op == "urgent.write");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.Client.DeleteAsync($"{keysPath}/{issued.Key.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Root + "/urgent")).StatusCode);
+    }
+
     private static WebApplicationFactory<Program> Configure(WebApp app, bool allowAir = false) =>
         app.WithWebHostBuilder(builder => builder
             .UseSetting("NewsroomIntegration:ActorId", Actor.ToString(CultureInfo.InvariantCulture))

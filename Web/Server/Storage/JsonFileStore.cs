@@ -34,6 +34,22 @@ public sealed class JsonFileStore<T>(string path, Func<T> createEmpty) where T :
         finally { _gate.Release(); }
     }
 
+    public async Task<TResult> ReplaceAsync<TResult>(Func<T, (T? Replacement, TResult Result)> update)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var (replacement, result) = update(Load());
+            if (replacement is not null)
+            {
+                Save(replacement);
+                _value = replacement;
+            }
+            return result;
+        }
+        finally { _gate.Release(); }
+    }
+
     private T Load()
     {
         if (_value is not null) return _value;

@@ -1,10 +1,16 @@
-# Newsroom application integration · CinegyTelegramBridge 9.1.27
+# Newsroom application integration · CinegyTelegramBridge
 
 This is the handoff for the team implementing the external newsroom app. Build three modules, **Urgents**, **Bulletins**, and **News ticker**. The bridge owns station permissions, review validation, scheduling and Cinegy execution. Display the bridge results in the newsroom app and use its existing editorial login to enforce the permissions of the person using the shared integration credential.
 
 Use the station's HTTPS hostname and the base path `/api/integrations/newsroom/v1`. The external application's backend sends the requests and holds the credential. The station can use the existing named HTTPS tunnel for the web server. Keep the web server on loopback and the Cinegy port on the broadcast network.
 
 ## Station setup
+
+In 9.1.28 and later, sign in as an administrator and open **الحسابات** → **مفاتيح API** → **مفتاح جديد**. Select a web-only operator account and set a level separately for urgents, bulletins, and ticker. Each level includes those below it. The web app shows the token once. Copy it into the connected program's server-side secret store. You can create a separate key for each program and revoke any key from the same page.
+
+For keys created in the web app, choose broadcast access explicitly for the relevant section. An explicit NewsroomIntegration:AllowAir=false in the server configuration blocks broadcast commands from all keys. Ordinary bridge account and template permissions also apply.
+
+### Keys configured in the server settings
 
 1. Enable bridge web access and create a dedicated web-only account under **الحسابات** → **حساب جديد**. While signed in as an administrator, open `/api/accounts` on the same web host and copy the `userId` of the matching account. Start with operator permissions and grant only the rights needed for the intended tasks. The bridge enforces the account's existing permissions, including maintenance and template controls.
 2. Generate a random 32-byte token encoded as 64 hex characters. Store the exact token in the external backend's secret store. Compute SHA-256 over the UTF-8 text of that token and configure its 64-character hex digest on the station. The token is case-sensitive.

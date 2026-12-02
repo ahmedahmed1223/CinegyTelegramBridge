@@ -51,6 +51,9 @@ function Invoke-WebAirText {
     $current = $script:OnAir[$layer]
     $template = if ($key) { (Get-TemplateStore).Map[$key] }
     if (-not $template -or [int]$template.Layer -ne $layer -or $key -cne [string](Get-JsonProp $current 'Key')) { return $stale }
+    if ((Get-JsonProp $Arguments 'integrationUrgentOnly') -eq $true -and $key -cne $script:MojazUrgentKey) {
+        return @{ ok = $false; error = 'forbidden' }
+    }
     if (-not (Test-TemplateAccess -Key $key -Layer $layer -ChatId $actor -UserId $actor).Allowed) {
         return @{ ok = $false; error = 'forbidden' }
     }

@@ -2675,6 +2675,32 @@ Describe 'Web channel: the pipe' {
         Should -Invoke Get-TitlerLayerStatus -Times 0 -Exactly
     }
 
+    It 'keeps external urgent controls off a different template on the same layer' {
+        Mock Test-Authorized { $true }
+        Mock Test-MaintenanceControl { $true }
+        Mock Get-Setting { 'Single' } -ParameterFilter { $Name -eq 'SceneMode' }
+        Mock Test-TemplateAccess { @{ Allowed = $true } }
+        Mock Get-TemplateStore { @{ Map = @{ Guest = @{ Key = 'Guest'; Layer = 7 } } } }
+        Mock Get-TitlerLayerStatus { throw 'A different template must not be probed.' }
+        $savedAir = $script:OnAir
+        $savedShows = $script:LastSuccessfulLayerShows
+        $script:OnAir = @{ 7 = @{ Key = 'Guest' } }
+        $script:LastSuccessfulLayerShows = @{ 7 = @{ Key = 'Guest' } }
+        try {
+            foreach ($operation in @('urgent.air-text', 'urgent.layer-removal')) {
+                $line = @{ op = $operation; args = @{ actor = 4321; layer = 7; action = 'preview'; operation = 'exit' } } |
+                    ConvertTo-Json -Compress
+                $reply = Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $line | ConvertFrom-Json
+                $reply.error | Should -Be 'forbidden'
+            }
+            Should -Invoke Get-TitlerLayerStatus -Times 0 -Exactly
+        }
+        finally {
+            $script:OnAir = $savedAir
+            $script:LastSuccessfulLayerShows = $savedShows
+        }
+    }
+
     It 'refuses to review an occupied layer when Cinegy has no verifiable start for the repeat' {
         Mock Test-Authorized { $true }
         Mock Test-MaintenanceControl { $true }

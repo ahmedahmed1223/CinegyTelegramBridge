@@ -20,9 +20,19 @@ public static partial class ContentEndpoints
             .RequireRateLimiting(NewsroomIntegrationAuth.SchemeName)
             .AddEndpointFilter(AdmitIntegrationRequest);
 
+        api.MapGet("/identity", IntegrationIdentity).Produces<NewsroomIdentity>();
+        var captures = api.MapGroup("/output/captures").WithMetadata(new IntegrationCapture());
+        captures.MapPost("", (IBridgeChannel bridge, HttpContext http) =>
+            StatusEndpoints.ReadCapture(bridge, http, "start", null, "photo")).Produces<OutputCapture>();
+        captures.MapGet("/{id}", (string id, IBridgeChannel bridge, HttpContext http) =>
+            StatusEndpoints.ReadCapture(bridge, http, "status", id, null)).Produces<OutputCapture>();
+        captures.MapGet("/{id}/file", StatusEndpoints.ReadCapturePhoto).Produces(200, contentType: "image/jpeg");
+
         api.MapGet("/urgent", (int? page, string? search, IBridgeChannel bridge, HttpContext http) =>
             List("urgent", page, search, null, bridge, http)).Produces<ContentPage>();
         api.MapPost("/urgent", WriteUrgent).Produces<UrgentWriteResult>();
+        api.MapGet("/urgent/on-air", ReadIntegrationUrgentAir).Produces<NewsroomUrgentAir>()
+            .Produces<ErrorResponse>(403).Produces<ErrorResponse>(404).Produces<ErrorResponse>(503);
         api.MapGet("/urgent/manual", (IBridgeChannel bridge, HttpContext http) =>
             UrgentManual(new("status"), bridge, http)).Produces<UrgentManualResponse>();
         api.MapPost("/urgent/manual", UrgentManual).Produces<UrgentManualResponse>();
@@ -32,6 +42,8 @@ public static partial class ContentEndpoints
         api.MapGet("/urgent/timing", (IBridgeChannel bridge, HttpContext http) =>
             UrgentTiming(new("status"), bridge, http)).Produces<UrgentTimingState>();
         api.MapPost("/urgent/timing", UrgentTiming).Produces<UrgentTimingState>();
+        api.MapPost("/urgent/layers/{layer:int}/text", AirTextEndpoints.Correct).Produces<AirTextResult>();
+        api.MapPost("/urgent/layers/{layer:int}/removal", AirLayerRemovalEndpoints.Remove).Produces<AirLayerRemovalResult>();
         api.MapPost("/urgent/layers/{layer:int}/exit-timer", AirTimerEndpoints.Timer).Produces<AirTimerResult>();
 
         api.MapGet("/bulletins", (int? page, string? search, IBridgeChannel bridge, HttpContext http) =>
@@ -71,10 +83,37 @@ public static partial class ContentEndpoints
         TickerTxtEndpoints.Map(api.MapGroup("/ticker").WithMetadata(new EditorialUpload()));
     }
 
+    private static async Task<IResult> ReadIntegrationUrgentAir(IBridgeChannel bridge, HttpContext http)
+    {
+        var reply = await bridge.SendAsync("urgent.on-air", new { actor = http.User.UserId() }, http.RequestAborted);
+        return reply.Ok ? TypedResults.Ok(reply.Data.Deserialize<NewsroomUrgentAir>(JsonDefaults.Options)) : reply.Error switch
+        {
+            "forbidden" => ApiErrors.Of(403, reply.Error),
+            "content_disabled" => ApiErrors.Of(404, reply.Error),
+            _ => ApiErrors.BridgeUnavailable(),
+        };
+    }
+
+    private static IResult IntegrationIdentity(HttpContext http, IConfiguration config)
+    {
+        var user = http.User;
+        if (!user.HasClaim(claim => claim.Type == NewsroomIntegrationAuth.KeyIdClaim))
+            return ApiErrors.Of(403, "integration_key_scope");
+        string Scope(string section) => user.FindFirstValue(NewsroomIntegrationAuth.PermissionPrefix + section) ?? "none";
+        return TypedResults.Ok(new NewsroomIdentity(user.Identity?.Name, user.FindFirstValue(NewsroomIntegrationAuth.SubjectClaim),
+            new(Scope("urgent"), Scope("bulletins"), Scope("ticker"), Scope("capture") == "true"),
+            NewsroomIntegrationAuth.ManagedAirEnabled(config)));
+    }
+
     private static ValueTask<object?> AdmitIntegrationRequest(EndpointFilterInvocationContext request, EndpointFilterDelegate next)
     {
         var http = request.HttpContext;
         http.Response.Headers.CacheControl = "no-store";
+        if (http.GetEndpoint()?.Metadata.GetMetadata<IntegrationCapture>() is not null)
+            return http.User.HasClaim(NewsroomIntegrationAuth.PermissionPrefix + "capture", "true")
+                ? next(request)
+                : ValueTask.FromResult<object?>(ApiErrors.Of(403, "integration_key_scope"));
+        if (http.Request.Path == "/api/integrations/newsroom/v1/identity") return next(request);
         var access = HttpMethods.IsGet(http.Request.Method) ? IntegrationAccess.Read :
             request.Arguments.Select(ClassifyIntegrationCommand).FirstOrDefault(value => value != IntegrationAccess.Unknown);
         if (access == IntegrationAccess.Unknown && http.GetEndpoint()?.Metadata.GetMetadata<EditorialUpload>() is not null)
@@ -123,6 +162,8 @@ public static partial class ContentEndpoints
             UrgentManualRequest { Action: "options" or "preview" or "rehearse-preview" } => IntegrationAccess.Edit,
             UrgentManualRequest { Action: "show" or "hide" or "rehearse" } => IntegrationAccess.Air,
             UrgentTimingRequest { Action: "save" } => IntegrationAccess.Air,
+            AirTextCommand { Action: "inspect" or "preview" } or AirLayerRemovalCommand { Action: "preview" } => IntegrationAccess.Edit,
+            AirTextCommand { Action: "apply" } or AirLayerRemovalCommand { Action: "apply" } => IntegrationAccess.Air,
             AirTimerCommand { Action: "inspectExit" or "previewExit" } => IntegrationAccess.Edit,
             AirTimerCommand { Action: "applyExit" } => IntegrationAccess.Air,
             UrgentPlaybackRequest { Action: "preview" or "preview-selected" } => IntegrationAccess.Edit,
@@ -147,6 +188,7 @@ public static partial class ContentEndpoints
         };
 
     private sealed class EditorialUpload;
+    private sealed class IntegrationCapture;
     private enum IntegrationAccess { Unknown, Read, Edit, Air }
 
     private sealed class ExpiringIntegrationChannel(IBridgeChannel channel, long expires) : IBridgeChannel

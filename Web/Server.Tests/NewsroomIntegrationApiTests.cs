@@ -135,6 +135,75 @@ public sealed class NewsroomIntegrationApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Root + "/urgent")).StatusCode);
     }
 
+    [Fact]
+    public async Task LinkedIdentityRequiresAnApprovedSubjectAndIntersectsBothPermissionSets()
+    {
+        const string keys = "/api/accounts/newsroom-keys";
+        using var app = new WebApp();
+        var admin = await app.SignedInAsync("admin", WebApp.Admin);
+        var editorId = 0L;
+        foreach (var username in new[] { "madar", "editor" })
+        {
+            var account = await admin.PostAsync("/api/accounts",
+                new CreateAccountRequest("webOnly", username, "a long enough password", username, null, "operator"));
+            account.EnsureSuccessStatusCode();
+            if (username == "editor") editorId = (await account.Content.ReadFromJsonAsync<WebAccountResponse>())!.UserId;
+        }
+        var created = await admin.PostAsync(keys, new NewsroomKeyRequest("Madar", "madar", new("edit", "none", "air", true)));
+        created.EnsureSuccessStatusCode();
+        var issued = (await created.Content.ReadFromJsonAsync<CreatedNewsroomKey>())!;
+        var usersUrl = $"{keys}/{issued.Key.Id}/users";
+        var mappings = new NewsroomUsersRequest(true, [new("editor:42", "editor", new("air", "edit", "read", false))]);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(usersUrl, mappings)).StatusCode);
+
+        using var client = CreateClient(app);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", issued.Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Root + "/identity")).StatusCode);
+        client.DefaultRequestHeaders.Add("X-Newsroom-Subject", "editor:43");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Root + "/identity")).StatusCode);
+        client.DefaultRequestHeaders.Remove("X-Newsroom-Subject");
+        client.DefaultRequestHeaders.Add("X-Newsroom-Subject", "editor:42");
+
+        var identity = await client.GetFromJsonAsync<NewsroomIdentity>(Root + "/identity");
+        Assert.Equal("editor", identity?.Username);
+        Assert.Equal("editor:42", identity?.Subject);
+        Assert.Equal(new NewsroomKeyPermissions("edit", "none", "read"), identity?.Permissions);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Root + "/bulletins")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(Root + "/output/captures", null)).StatusCode);
+        Assert.DoesNotContain(app.Bridge.Calls, call => call.Op == "media.capture");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Root + "/urgent/layers/7/text",
+            new AirTextCommand("apply"))).StatusCode);
+        var changed = await client.PostAsJsonAsync(Root + "/urgent", new
+        {
+            action = "add", revision = 3, actor = WebApp.Owner, row = new { enabled = true, values = new { headline = "خبر" } }
+        });
+        changed.EnsureSuccessStatusCode();
+        var command = Assert.Single(app.Bridge.Calls, call => call.Op == "urgent.write");
+        using var args = JsonDocument.Parse(command.Args);
+        var delegatedActor = args.RootElement.GetProperty("actor").GetInt64();
+        Assert.Equal(editorId, delegatedActor);
+
+        app.Bridge.CaptureActor = delegatedActor;
+        app.Bridge.CaptureKind = "photo";
+        app.Bridge.CapturePath = Path.Combine(app.Root, $"snapshot-web-{app.Bridge.CaptureId}.jpg");
+        byte[] jpeg = [0xff, 0xd8, 0xff, 0xd9];
+        await File.WriteAllBytesAsync(app.Bridge.CapturePath, jpeg);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(usersUrl,
+            mappings with { Users = [mappings.Users[0] with { Permissions = mappings.Users[0].Permissions with { Capture = true } }] })).StatusCode);
+        var capture = await client.PostAsync(Root + "/output/captures", null);
+        capture.EnsureSuccessStatusCode();
+        Assert.Equal("photo", (await capture.Content.ReadFromJsonAsync<OutputCapture>())?.Kind);
+        var status = await client.GetFromJsonAsync<OutputCapture>(Root + $"/output/captures/{app.Bridge.CaptureId}");
+        Assert.Equal("ready", status?.State);
+        var file = await client.GetAsync(Root + $"/output/captures/{app.Bridge.CaptureId}/file");
+        file.EnsureSuccessStatusCode();
+        Assert.Equal("image/jpeg", file.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(jpeg, await file.Content.ReadAsByteArrayAsync());
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(usersUrl, mappings with { Users = [] })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Root + "/identity")).StatusCode);
+    }
+
     private static WebApplicationFactory<Program> Configure(WebApp app, bool allowAir = false) =>
         app.WithWebHostBuilder(builder => builder
             .UseSetting("NewsroomIntegration:ActorId", Actor.ToString(CultureInfo.InvariantCulture))

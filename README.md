@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.29
+
+Connected newsrooms can capture a JPEG from broadcast output and review corrections or removal for the urgent scene on air. An administrator can link external user IDs to station operator accounts and set per-user permissions within the integration key scope. See the [integration guide](Web/NewsroomIntegration.md).
+
 ## Version 9.1.28
 
 Administrators can issue and revoke newsroom API keys in Accounts. Each key belongs to a web-only operator and grants its own read, edit, or broadcast permissions for urgents, bulletins, and ticker. The original token is shown once. See the [integration guide](Web/NewsroomIntegration.md).

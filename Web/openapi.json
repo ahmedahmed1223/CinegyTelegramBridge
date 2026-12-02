@@ -3356,6 +3356,114 @@
         }
       }
     },
+    "/api/accounts/newsroom-keys/{id}/users": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsroomUsersRequest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Accounts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewsroomUsersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsroomUsersRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts/newsroom-keys/{id}": {
       "delete": {
         "tags": [
@@ -12329,6 +12437,25 @@
         }
       }
     },
+    "/api/integrations/newsroom/v1/identity": {
+      "get": {
+        "tags": [
+          "Newsroom integration"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsroomIdentity"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/integrations/newsroom/v1/urgent": {
       "get": {
         "tags": [
@@ -12385,6 +12512,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UrgentWriteResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/newsroom/v1/urgent/on-air": {
+      "get": {
+        "tags": [
+          "Newsroom integration"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsroomUrgentAir"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -12523,6 +12699,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UrgentTimingState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/newsroom/v1/urgent/layers/{layer}/text": {
+      "post": {
+        "tags": [
+          "Newsroom integration"
+        ],
+        "parameters": [
+          {
+            "name": "layer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AirTextCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirTextResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/newsroom/v1/urgent/layers/{layer}/removal": {
+      "post": {
+        "tags": [
+          "Newsroom integration"
+        ],
+        "parameters": [
+          {
+            "name": "layer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AirLayerRemovalCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirLayerRemovalResult"
                 }
               }
             }
@@ -13122,6 +13378,76 @@
           },
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/integrations/newsroom/v1/output/captures": {
+      "post": {
+        "tags": [
+          "Newsroom integration"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputCapture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/newsroom/v1/output/captures/{id}": {
+      "get": {
+        "tags": [
+          "Newsroom integration"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputCapture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/newsroom/v1/output/captures/{id}/file": {
+      "get": {
+        "tags": [
+          "Newsroom integration"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -18078,6 +18404,31 @@
           }
         }
       },
+      "NewsroomIdentity": {
+        "required": [
+          "username",
+          "subject",
+          "permissions",
+          "airEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "nullable": true
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/NewsroomKeyPermissions"
+          },
+          "airEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "NewsroomKeyPermissions": {
         "required": [
           "urgent",
@@ -18094,6 +18445,10 @@
           },
           "ticker": {
             "type": "string"
+          },
+          "capture": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -18142,6 +18497,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "requireExternalUser": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -18160,6 +18519,112 @@
           },
           "airEnabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "NewsroomUrgentAir": {
+        "required": [
+          "layer",
+          "templateKey",
+          "tracked",
+          "lastReadAt",
+          "freshUntil"
+        ],
+        "type": "object",
+        "properties": {
+          "layer": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "templateKey": {
+            "type": "string"
+          },
+          "tracked": {
+            "$ref": "#/components/schemas/NewsroomUrgentLayer"
+          },
+          "lastReadAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "freshUntil": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NewsroomUrgentLayer": {
+        "required": [
+          "layer",
+          "key",
+          "name",
+          "at",
+          "hideAt",
+          "source",
+          "by"
+        ],
+        "type": "object",
+        "properties": {
+          "layer": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hideAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "nullable": true
+      },
+      "NewsroomUserRequest": {
+        "required": [
+          "subject",
+          "username",
+          "permissions"
+        ],
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/NewsroomKeyPermissions"
+          }
+        }
+      },
+      "NewsroomUsersRequest": {
+        "required": [
+          "requireExternalUser",
+          "users"
+        ],
+        "type": "object",
+        "properties": {
+          "requireExternalUser": {
+            "type": "boolean"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsroomUserRequest"
+            }
           }
         }
       },

@@ -31,6 +31,7 @@ function Get-WhatsNewSectionsEn {
         in an English note.
     #>
     return @(
+                @{ Version = '9.1.29'; Items = @('Connected newsroom apps can capture the broadcast output, correct or remove an urgent on air, and send commands under a linked operator account.') },
                 @{ Version = '9.1.28'; Items = @('Create and revoke API keys from Accounts in the web app. Choose the sections and access level for each connected program.') },
                 @{ Version = '9.1.27'; Items = @('The connected newsroom app can now manage urgent timing and rehearsals, schedule bulletins, and import, publish or restore ticker stories.') },
                 @{ Version = '9.1.26'; Items = @('Connect an external newsroom app to prepare urgents, bulletins and ticker stories. A separate option enables remote playout.') },
@@ -426,6 +427,7 @@ function Get-WhatsNewSections {
     #>
     if ((Get-BridgeLanguage) -eq 'en') { return @(Get-WhatsNewSectionsEn) }
     return @(
+                @{ Version = '9.1.29'; Items = @('يمكن للبرامج المتصلة أخذ لقطة من خرج البث وتصحيح العاجل المعروض أو إنهاؤه. ويمكن ربط محرّري البرنامج بحسابات مشغّلين وصلاحيات فردية.') },
                 @{ Version = '9.1.28'; Items = @('أنشئ مفاتيح API وألغها من شاشة الحسابات في الويب. اختر الأقسام ومستوى الوصول لكل برنامج متصل.') },
                 @{ Version = '9.1.27'; Items = @('يمكن من برنامج التحرير المتصل ضبط توقيت العواجل وتجربة عرضها، وجدولة الموجز، واستيراد أخبار الشريط ونشرها واستعادتها.') },
                 @{ Version = '9.1.26'; Items = @('اربط برنامج التحرير الخارجي لإعداد العواجل والموجز وأخبار الشريط. يمكن تفعيل التحكم بالبث عن بُعد من إعداد مستقل.') },

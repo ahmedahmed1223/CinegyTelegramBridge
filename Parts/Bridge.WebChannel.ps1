@@ -483,6 +483,15 @@ function Invoke-WebChannelOperation {
         'urgent.timing' { return Invoke-WebUrgentTiming -Arguments $arguments }
         'urgent.playback' { return Invoke-WebUrgentPlayback -Arguments $arguments }
         'urgent.manual' { return Invoke-WebUrgentManual -Arguments $arguments }
+        'urgent.on-air' { return Get-WebIntegrationUrgentAir -Arguments $arguments }
+        'urgent.air-text' {
+            $arguments['integrationUrgentOnly'] = $true
+            return Invoke-WebAirText -Arguments $arguments -Deadline ([long](Get-JsonProp $Entry 'Deadline'))
+        }
+        'urgent.layer-removal' {
+            $arguments['integrationUrgentOnly'] = $true
+            return Invoke-WebLayerRemoval -Arguments $arguments -Deadline ([long](Get-JsonProp $Entry 'Deadline'))
+        }
         'ticker.edit' { return Invoke-WebTickerEdit -Arguments $arguments }
         'ticker.txt' { return Start-WebTickerTxtRequest -Entry $Entry }
         'ticker.sets' { return Invoke-WebTickerSets -Arguments $arguments }
@@ -3958,6 +3967,24 @@ function Invoke-WebIsolatedRehearsal {
     Add-AuditEntry (T 'cfg.templateTestAudit' $Template.Key $Layer $(Format-UserAuditActor -UserId $Actor))
     Publish-WebChannelState -Force
     return @{ ok = $true; data = @{ autoHideFailed = -not $timerSaved } }
+}
+
+function Get-WebIntegrationUrgentAir {
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Arguments)
+    $actor = [long](Get-JsonProp $Arguments 'actor')
+    if (-not (Test-Authorized -ChatId $actor -UserId $actor)) { return @{ ok = $false; error = 'forbidden' } }
+    $template = Get-UrgentTemplate
+    if (-not $template) { return @{ ok = $false; error = 'content_disabled' } }
+    $layer = [int]$template.Layer
+    if (-not (Test-TemplateAccess -Key $template.Key -Layer $layer -ChatId $actor -UserId $actor).Allowed) {
+        return @{ ok = $false; error = 'forbidden' }
+    }
+    $snapshot = Get-WebStatusSnapshot
+    $current = $snapshot.layers | Where-Object { $_.layer -eq $layer -and $_.key -ceq $template.Key } | Select-Object -First 1
+    return @{ ok = $true; data = @{
+        layer = $layer; templateKey = $template.Key; tracked = $current
+        lastReadAt = $snapshot.cinegy.lastReadAt; freshUntil = $snapshot.cinegy.freshUntil
+    } }
 }
 
 function Invoke-WebUrgentManual {

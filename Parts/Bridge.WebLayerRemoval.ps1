@@ -27,6 +27,9 @@ function Invoke-WebLayerRemoval {
 
     $record = $script:OnAir[$layer]
     $key = [string](Get-JsonProp $record 'Key')
+    if ((Get-JsonProp $Arguments 'integrationUrgentOnly') -eq $true -and $key -cne $script:MojazUrgentKey) {
+        return @{ ok = $false; error = 'forbidden' }
+    }
     if (-not (Test-TemplateAccess -Key $key -Layer $layer -ChatId $actor -UserId $actor).Allowed) {
         return @{ ok = $false; error = 'forbidden' }
     }

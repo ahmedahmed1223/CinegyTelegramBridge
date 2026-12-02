@@ -90,3 +90,39 @@ On a conflict, fetch fresh state and present it to the operator. If a mutation t
 - Keep the credential in the app backend and record the signed-in operator, target item, action and bridge result in the app's audit log.
 - In an isolated station test, exercise urgent preview, confirm and hide; bulletin scheduling and cancellation; and ticker import, review and publish.
 - Verify the screens display disabled playout, publication conflicts, expired commands and unavailable bridge status. An unconfirmed request remains pending verification until the app fetches fresh state.
+
+## Broadcast output snapshots and urgent layer controls
+
+Create a managed key in **Accounts → API keys** with output capture enabled. Use the same bearer header for every request, including the JPEG download.
+
+| Operation | Method and path under `/api/integrations/newsroom/v1` |
+| --- | --- |
+| Start a JPEG snapshot of broadcast output | `POST /output/captures` with no body |
+| Read snapshot state | `GET /output/captures/{id}` |
+| Download the JPEG after the capture is ready | `GET /output/captures/{id}/file` |
+| Read the tracked urgent scene and monitoring timestamp | `GET /urgent/on-air` |
+| Inspect, preview, or apply text correction | `POST /urgent/layers/{layer}/text` with `inspect`, `preview`, or `apply` |
+| Review or apply hide/exit | `POST /urgent/layers/{layer}/removal` with `action` set to `preview` or `apply` and `operation` set to `hide` or `exit` |
+
+Treat `tracked` as the bridge's record. `lastReadAt` and `freshUntil` are Unix milliseconds. When monitoring is stale, display the scene as unconfirmed. Poll capture status while it is pending. A failed capture has an error state or an HTTP error that the newsroom should display. Keep the download on the newsroom server and serve it through the newsroom session. Capture IDs and review tokens belong to the bridge operator that created them. For correction, send `values` when previewing and applying. For correction and removal, send the returned `review` when applying, and attach the short-lived `X-Command-Expires-At` header.
+
+## Per-user identity for Madar, intranet and other connected newsrooms
+
+Each connected backend authenticates its own users. A station administrator links a stable user ID from that backend to a dedicated web-only account with the operator role. Make a separate managed key for each backend. Save the key on that backend and take the subject from its authenticated session for every request. Send it as `X-Newsroom-Subject`. Ignore subject and role values submitted by browsers.
+
+In the station web app, open **Accounts → API keys → Linked accounts**. A station administrator can also read or replace the mappings with `GET` or `PUT /api/accounts/newsroom-keys/{id}/users` using the normal web account session and CSRF protection. PUT replaces the whole list. Remove a mapping to revoke the user's access. Set `requireExternalUser` to require a mapped subject on all requests. Example body:
+
+```json
+{
+  "requireExternalUser": true,
+  "users": [
+    {
+      "subject": "madar:editor-152",
+      "username": "editor152",
+      "permissions": { "urgent": "air", "bulletins": "edit", "ticker": "read", "capture": true }
+    }
+  ]
+}
+```
+
+A subject is case-sensitive and supports ASCII letters, digits, `-`, `_`, `.`, `:` and `@`, up to 128 characters. A key supports up to 100 mappings with distinct subjects and station accounts. Each section is capped by both the key and the user mapping. The bridge also applies the linked operator's station permissions. `GET /identity` shows the linked username and subject, the managed scopes and whether the station permits integration air commands. A missing required subject or an unknown subject fails with 401. A request outside the granted scopes fails with 403. Existing managed service keys can retain their service-account mode.

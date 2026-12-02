@@ -157,11 +157,12 @@ it('issues a key with the chosen permissions and removes the token when dismisse
   fireEvent.change(screen.getByLabelText('العواجل'), { target: { value: 'read' } })
   fireEvent.change(screen.getByLabelText('شريط الأخبار'), { target: { value: 'edit' } })
   expect(within(screen.getByLabelText('العواجل')).getByRole('option', { name: 'قراءة وتحرير وبث' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'التقاط صورة من خرج البث' }))
   fireEvent.click(screen.getByRole('button', { name: 'إنشاء المفتاح' }))
 
   expect(await screen.findByDisplayValue('F'.repeat(64))).toBeVisible()
   expect(api.POST).toHaveBeenCalledWith('/api/accounts/newsroom-keys', {
-    body: { label: 'Madar API', username: 'madar', permissions: { urgent: 'read', bulletins: 'none', ticker: 'edit' } },
+    body: { label: 'Madar API', username: 'madar', permissions: { urgent: 'read', bulletins: 'none', ticker: 'edit', capture: true } },
   })
   fireEvent.click(screen.getByRole('button', { name: 'تم' }))
   expect(screen.queryByDisplayValue('F'.repeat(64))).not.toBeInTheDocument()

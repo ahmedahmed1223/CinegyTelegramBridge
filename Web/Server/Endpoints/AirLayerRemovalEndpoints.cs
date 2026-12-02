@@ -11,10 +11,12 @@ public static class AirLayerRemovalEndpoints
             .Produces<AirLayerRemovalResult>().Produces<ErrorResponse>(400).Produces<ErrorResponse>(403)
             .Produces<ErrorResponse>(409).Produces<ErrorResponse>(503);
 
-    private static async Task<IResult> Remove(int layer, AirLayerRemovalCommand request, IBridgeChannel bridge, HttpContext http)
+    internal static async Task<IResult> Remove(int layer, AirLayerRemovalCommand request, IBridgeChannel bridge, HttpContext http)
     {
         http.Response.Headers.CacheControl = "no-store";
-        var reply = await bridge.SendAsync("air.layer-removal", new
+        var operation = http.GetEndpoint()?.Metadata.GetMetadata<NewsroomIntegrationEndpoint>() is not null
+            ? "urgent.layer-removal" : "air.layer-removal";
+        var reply = await bridge.SendAsync(operation, new
         {
             actor = http.User.UserId(), layer, request.Action, request.Operation, request.Review
         }, http.RequestAborted);
@@ -24,7 +26,7 @@ public static class AirLayerRemovalEndpoints
         {
             "forbidden" => 403,
             "layer_removal_invalid" => 400,
-            "layer_removal_stale" or "layer_removal_ambiguous" or "layer_removal_unverified" => 409,
+            "integration_expired" or "layer_removal_stale" or "layer_removal_ambiguous" or "layer_removal_unverified" => 409,
             _ => 503
         };
         return ApiErrors.Of(status, reply.Error);

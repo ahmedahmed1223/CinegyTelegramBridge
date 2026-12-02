@@ -165,7 +165,7 @@ public static class StatusEndpoints
         _ => ApiErrors.BridgeUnavailable()
     };
 
-    private static async Task<IResult> ReadCapture(IBridgeChannel bridge, HttpContext http, string action, string? id, string? kind)
+    internal static async Task<IResult> ReadCapture(IBridgeChannel bridge, HttpContext http, string action, string? id, string? kind)
     {
         http.Response.Headers.CacheControl = "no-store";
         if (id is not null && !Guid.TryParseExact(id, "N", out _)) return CaptureError("not_found");
@@ -175,7 +175,13 @@ public static class StatusEndpoints
 
     private sealed record CaptureFile(string Kind, string Path);
 
-    private static async Task<IResult> ReadCaptureFile(string id, IBridgeChannel bridge, HttpContext http)
+    private static Task<IResult> ReadCaptureFile(string id, IBridgeChannel bridge, HttpContext http) =>
+        ReadCaptureFileCore(id, bridge, http, photoOnly: false);
+
+    internal static Task<IResult> ReadCapturePhoto(string id, IBridgeChannel bridge, HttpContext http) =>
+        ReadCaptureFileCore(id, bridge, http, photoOnly: true);
+
+    private static async Task<IResult> ReadCaptureFileCore(string id, IBridgeChannel bridge, HttpContext http, bool photoOnly)
     {
         http.Response.Headers.CacheControl = "no-store";
         if (!Guid.TryParseExact(id, "N", out var captureId)) return CaptureError("not_found");
@@ -183,7 +189,7 @@ public static class StatusEndpoints
         if (!reply.Ok) return CaptureError(reply.Error);
         var file = reply.Data.Deserialize<CaptureFile>(JsonDefaults.Options);
         var extension = file?.Kind switch { "photo" => "jpg", "clip" => "mp4", _ => null };
-        if (file is null || extension is null || string.IsNullOrEmpty(file.Path) || !Path.IsPathFullyQualified(file.Path) ||
+        if (file is null || (photoOnly && file.Kind != "photo") || extension is null || string.IsNullOrEmpty(file.Path) || !Path.IsPathFullyQualified(file.Path) ||
             !string.Equals(Path.GetFileName(file.Path), $"snapshot-web-{captureId:N}.{extension}", StringComparison.OrdinalIgnoreCase))
             return CaptureError("not_found");
         try

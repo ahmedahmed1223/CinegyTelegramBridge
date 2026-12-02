@@ -19,6 +19,8 @@ public sealed class FakeBridge : IBridgeChannel
     public string? LivePlaybackJson { get; set; }
     public string LastLoginCode { get; private set; } = "";
     public string? CapturePath { get; set; }
+    public long CaptureActor { get; set; } = WebApp.Operator;
+    public string CaptureKind { get; set; } = "clip";
     public (string Root, string Path)? BulletinPreviewImage { get; set; }
     public string? BulletinPhotoDirectory { get; set; }
     public byte[]? BulletinPhotoBytes { get; private set; }
@@ -211,11 +213,11 @@ public sealed class FakeBridge : IBridgeChannel
 
     private BridgeReply Capture(JsonElement args)
     {
-        if (args.GetProperty("actor").GetInt64() != WebApp.Operator)
+        if (args.GetProperty("actor").GetInt64() != CaptureActor)
             return new BridgeReply(false, default, "not_found");
         return args.GetProperty("action").GetString() == "file"
-            ? Reply(JsonSerializer.Serialize(new { kind = "clip", path = CapturePath }))
-            : Reply(JsonSerializer.Serialize(new { id = CaptureId, kind = "clip", state = "ready", source = "primary", completedAt = 1, expiresAt = 2 }));
+            ? Reply(JsonSerializer.Serialize(new { kind = CaptureKind, path = CapturePath }))
+            : Reply(JsonSerializer.Serialize(new { id = CaptureId, kind = CaptureKind, state = "ready", source = "primary", completedAt = 1, expiresAt = 2 }));
     }
 
     public void Approve(string code, long userId)

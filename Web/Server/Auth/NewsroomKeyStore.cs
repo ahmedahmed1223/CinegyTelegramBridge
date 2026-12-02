@@ -29,6 +29,16 @@ internal sealed class NewsroomKeyStore(WebOptions options)
     internal Task<NewsroomKeyRecord?> FindByIdAsync(Guid id) =>
         _store.ReadAsync(document => document.Keys.FirstOrDefault(key => key.Info.Id == id));
 
+    internal Task<NewsroomKeyResponse?> UpdatePermissionsAsync(Guid id, NewsroomKeyPermissions permissions) =>
+        _store.ReplaceAsync<NewsroomKeyResponse?>(document =>
+        {
+            var key = document.Keys.FirstOrDefault(key => key.Info.Id == id);
+            if (key is null) return (null, null);
+            var info = key.Info with { Permissions = permissions };
+            var updated = document.Keys.Select(candidate => candidate.Info.Id == id ? candidate with { Info = info } : candidate).ToArray();
+            return (new NewsroomKeysDocument(updated), info);
+        });
+
     internal Task<bool> ReplaceUsersAsync(Guid id, bool requireExternalUser, IReadOnlyList<NewsroomUserBinding> users) =>
         _store.ReplaceAsync(document =>
         {

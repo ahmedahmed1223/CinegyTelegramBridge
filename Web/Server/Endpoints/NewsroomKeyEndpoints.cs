@@ -18,6 +18,8 @@ internal static class NewsroomKeyEndpoints
         keys.MapGet("", List).Produces<NewsroomKeysResponse>();
         keys.MapPost("", Create).Produces<CreatedNewsroomKey>(201)
             .Produces<ErrorResponse>(400).Produces<ErrorResponse>(403).Produces<ErrorResponse>(503);
+        keys.MapPut("/{id:guid}/permissions", UpdatePermissions).Produces<NewsroomKeyResponse>()
+            .Produces<ErrorResponse>(400).Produces<ErrorResponse>(403).Produces<ErrorResponse>(404);
         keys.MapGet("/{id:guid}/users", ListUsers).Produces<NewsroomUsersRequest>().Produces<ErrorResponse>(404);
         keys.MapPut("/{id:guid}/users", SetUsers).Produces<NewsroomUsersRequest>()
             .Produces<ErrorResponse>(400).Produces<ErrorResponse>(404).Produces<ErrorResponse>(503);
@@ -36,7 +38,7 @@ internal static class NewsroomKeyEndpoints
             return ApiErrors.Of(400, "integration_key_invalid");
 
         string[] permissions = [request.Permissions.Urgent, request.Permissions.Bulletins, request.Permissions.Ticker];
-        if (permissions.Any(level => level is not ("none" or "read" or "edit" or "air")) ||
+        if (!ValidPermissions(request.Permissions) ||
             (permissions.All(level => level == "none") && !request.Permissions.Capture))
             return ApiErrors.Of(400, "integration_key_permissions");
         if (permissions.Contains("air") && !NewsroomIntegrationAuth.ManagedAirEnabled(config))
@@ -55,6 +57,22 @@ internal static class NewsroomKeyEndpoints
         logs.CreateLogger("CinegyBridge.Web.Integrations").LogInformation(
             "Newsroom API key {KeyId} created by account {UserId} for actor {ActorId}", info.Id, http.User.UserId(), account.UserId);
         return TypedResults.Created($"/api/accounts/newsroom-keys/{info.Id}", new CreatedNewsroomKey(info, token));
+    }
+
+    private static async Task<IResult> UpdatePermissions(Guid id, NewsroomKeyPermissions permissions,
+        NewsroomKeyStore keys, IConfiguration config, HttpContext http, ILoggerFactory logs)
+    {
+        if (!ValidPermissions(permissions)) return ApiErrors.Of(400, "integration_key_permissions");
+        if ((permissions.Urgent == "air" || permissions.Bulletins == "air" || permissions.Ticker == "air") &&
+            !NewsroomIntegrationAuth.ManagedAirEnabled(config))
+            return ApiErrors.Of(403, "integration_air_disabled");
+
+        var key = await keys.UpdatePermissionsAsync(id, permissions);
+        if (key is null) return ApiErrors.Of(404, "integration_key_missing");
+
+        logs.CreateLogger("CinegyBridge.Web.Integrations").LogInformation(
+            "Newsroom API key {KeyId} permissions updated by account {UserId}", id, http.User.UserId());
+        return TypedResults.Ok(key);
     }
 
     private static async Task<IResult> ListUsers(Guid id, NewsroomKeyStore keys)

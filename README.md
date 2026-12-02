@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.30
+
+Administrators can change the scopes of an existing newsroom API key from Accounts. Updated scopes apply on the next request with the existing credential.
+
 ## Version 9.1.29
 
 Connected newsrooms can capture a JPEG from broadcast output and review corrections or removal for the urgent scene on air. An administrator can link external user IDs to station operator accounts and set per-user permissions within the integration key scope. See the [integration guide](Web/NewsroomIntegration.md).

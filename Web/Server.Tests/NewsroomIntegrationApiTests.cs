@@ -200,6 +200,22 @@ public sealed class NewsroomIntegrationApiTests
         Assert.Equal("image/jpeg", file.Content.Headers.ContentType?.MediaType);
         Assert.Equal(jpeg, await file.Content.ReadAsByteArrayAsync());
 
+        var permissionsUrl = $"{keys}/{issued.Key.Id}/permissions";
+        var operatorSession = await app.SignedInAsync("operator", WebApp.Operator);
+        var lower = new NewsroomKeyPermissions("read", "none", "none");
+        Assert.Equal(HttpStatusCode.Forbidden, (await operatorSession.PutAsync(permissionsUrl, lower)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsync(permissionsUrl, lower with { Urgent = "owner" })).StatusCode);
+        var updated = await admin.PutAsync(permissionsUrl, lower);
+        updated.EnsureSuccessStatusCode();
+        var updatedKey = await updated.Content.ReadFromJsonAsync<NewsroomKeyResponse>();
+        Assert.Equal(issued.Key with { RequireExternalUser = true, Permissions = lower }, updatedKey);
+        identity = await client.GetFromJsonAsync<NewsroomIdentity>(Root + "/identity");
+        Assert.Equal(lower, identity?.Permissions);
+        Assert.Equal("editor:42", identity?.Subject);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(Root + "/urgent")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Root + "/ticker")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(Root + "/output/captures", null)).StatusCode);
+
         Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(usersUrl, mappings with { Users = [] })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Root + "/identity")).StatusCode);
     }

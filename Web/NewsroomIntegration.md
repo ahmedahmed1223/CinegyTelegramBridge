@@ -106,6 +106,12 @@ Create a managed key in **Accounts → API keys** with output capture enabled. U
 
 Treat `tracked` as the bridge's record. `lastReadAt` and `freshUntil` are Unix milliseconds. When monitoring is stale, display the scene as unconfirmed. Poll capture status while it is pending. A failed capture has an error state or an HTTP error that the newsroom should display. Keep the download on the newsroom server and serve it through the newsroom session. Capture IDs and review tokens belong to the bridge operator that created them. For correction, send `values` when previewing and applying. For correction and removal, send the returned `review` when applying, and attach the short-lived `X-Command-Expires-At` header.
 
+## Edit an existing key
+
+In **Accounts → API keys → Edit permissions**, update the permissions for urgents, bulletins, ticker and broadcast captures. Changes apply on the next request with the existing credential. Setting all permissions to none and disabling capture pauses the editorial and capture operations for that key.
+
+Administrators can also use `PUT /api/accounts/newsroom-keys/{id}/permissions` with the normal web session and CSRF header. Send a complete `NewsroomKeyPermissions` object. Linked user permissions remain bounded by the key scope.
+
 ## Per-user identity for Madar, intranet and other connected newsrooms
 
 Each connected backend authenticates its own users. A station administrator links a stable user ID from that backend to a dedicated web-only account with the operator role. Make a separate managed key for each backend. Save the key on that backend and take the subject from its authenticated session for every request. Send it as `X-Newsroom-Subject`. Ignore subject and role values submitted by browsers.

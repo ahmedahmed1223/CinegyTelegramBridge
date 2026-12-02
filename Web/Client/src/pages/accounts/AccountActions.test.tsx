@@ -131,19 +131,23 @@ it('keeps the account visible and asks for a refresh when a deletion cannot be c
   expect(await screen.findByText('لا حسابات بكلمة مرور بعد')).toBeInTheDocument()
 })
 
-it('issues a key with the chosen permissions and removes the token when dismissed', async () => {
+it('issues a key, dismisses the token, and edits the permissions on the same key', async () => {
   const account = {
     username: 'madar', userId: 9000000000000001, displayName: 'Madar', webOnly: true, role: 'operator',
     createdAt: '2026-11-30T09:00:00Z', lastLoginAt: null, lockedUntil: null,
   }
   const issued = {
     id: '24522a19-2dd0-47af-8f95-efefcfcc217c', label: 'Madar API', username: 'madar',
-    createdAt: account.createdAt, permissions: { urgent: 'read', bulletins: 'none', ticker: 'edit' },
+    createdAt: account.createdAt, requireExternalUser: false,
+    permissions: { urgent: 'read', bulletins: 'none', ticker: 'edit', capture: true },
   }
   vi.mocked(api.GET)
     .mockResolvedValueOnce({ data: { accounts: [account], bridgeUsers: [] }, response: new Response() })
     .mockResolvedValueOnce({ data: { keys: [], airEnabled: false }, response: new Response() })
     .mockResolvedValueOnce({ data: { keys: [issued], airEnabled: false }, response: new Response() })
+  const updated = { ...issued, permissions: { ...issued.permissions, urgent: 'edit', capture: false } }
+  vi.mocked(api.GET).mockResolvedValueOnce({ data: { keys: [updated], airEnabled: false }, response: new Response() })
+  vi.mocked(api.PUT).mockResolvedValueOnce({ data: updated, response: new Response() })
   vi.mocked(api.POST).mockResolvedValueOnce({ data: { key: issued, token: 'F'.repeat(64) }, response: new Response(null, { status: 201 }) })
   renderAuthenticated(<AccountsPage />)
 
@@ -167,4 +171,16 @@ it('issues a key with the chosen permissions and removes the token when dismisse
   fireEvent.click(screen.getByRole('button', { name: 'تم' }))
   expect(screen.queryByDisplayValue('F'.repeat(64))).not.toBeInTheDocument()
   expect(await screen.findByText('Madar API')).toBeVisible()
+
+  fireEvent.click(screen.getByRole('button', { name: 'تعديل صلاحيات مفتاح Madar API' }))
+  expect(screen.getByLabelText('العواجل')).toHaveValue('read')
+  expect(screen.getByRole('checkbox', { name: 'التقاط صورة من خرج البث' })).toBeChecked()
+  fireEvent.change(screen.getByLabelText('العواجل'), { target: { value: 'edit' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'التقاط صورة من خرج البث' }))
+  fireEvent.click(screen.getByRole('button', { name: 'حفظ الصلاحيات' }))
+  await waitFor(() => expect(api.PUT).toHaveBeenCalledWith('/api/accounts/newsroom-keys/{id}/permissions', {
+    params: { path: { id: issued.id } }, body: updated.permissions,
+  }))
+  expect(await screen.findByText('العواجل · قراءة وتحرير')).toBeVisible()
+  expect(screen.queryByDisplayValue('F'.repeat(64))).not.toBeInTheDocument()
 })

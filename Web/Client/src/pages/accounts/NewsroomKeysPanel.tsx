@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Checkbox, Code, CopyButton, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { IconCopy, IconKey, IconPlus } from '@tabler/icons-react'
+import { IconCopy, IconKey, IconPencil, IconPlus } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api, errorCode, type Schemas } from '../../api/client'
@@ -37,6 +37,7 @@ export function NewsroomKeysPanel({ accounts, onBack }: {
 }) {
   const client = useQueryClient()
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Schemas['NewsroomKeyResponse'] | null>(null)
   const [label, setLabel] = useState('')
   const [username, setUsername] = useState('')
   const [permissions, setPermissions] = useState(emptyPermissions)
@@ -65,17 +66,34 @@ export function NewsroomKeysPanel({ accounts, onBack }: {
     setCreating(true)
   }
 
-  async function create(event: FormEvent<HTMLFormElement>) {
+  function openPermissions(key: Schemas['NewsroomKeyResponse']) {
+    const { urgent, bulletins, ticker, capture } = key.permissions
+    setPermissions({ urgent, bulletins, ticker })
+    setCapture(capture)
+    setError('')
+    setEditing(key)
+  }
+
+  async function saveKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setWorking(true)
     setError('')
     try {
-      const { data, error, response } = await api.POST('/api/accounts/newsroom-keys', {
-        body: { label: label.trim(), username, permissions: { ...permissions, capture } },
-      })
-      if (!data) throw new Error(describe(errorCode(error, response)))
-      setToken(data.token)
-      setCreating(false)
+      const selected = { ...permissions, capture }
+      if (editing) {
+        const { data, error, response } = await api.PUT('/api/accounts/newsroom-keys/{id}/permissions', {
+          params: { path: { id: editing.id } }, body: selected,
+        })
+        if (!data) throw new Error(describe(errorCode(error, response)))
+        setEditing(null)
+      } else {
+        const { data, error, response } = await api.POST('/api/accounts/newsroom-keys', {
+          body: { label: label.trim(), username, permissions: selected },
+        })
+        if (!data) throw new Error(describe(errorCode(error, response)))
+        setToken(data.token)
+        setCreating(false)
+      }
       await client.invalidateQueries({ queryKey })
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : messageFor('bridge_unavailable'))
@@ -147,13 +165,15 @@ export function NewsroomKeysPanel({ accounts, onBack }: {
   const levelOptions = Object.entries(levels).map(([value, label]) => ({
     value, label, disabled: value === 'air' && !keys.data?.airEnabled,
   }))
+  const formOpen = creating || !!editing || !!userKey || !!token
+  const hasScope = capture || Object.values(permissions).some(level => level !== 'none')
   const canCreate = !!keys.data && !!accounts.length && !working
 
   return <Stack gap="lg">
     <PageHeader title="مفاتيح API" description="اربط برامج التحرير بحسابات الويب وحدّد صلاحيات كل مفتاح." actions={
       <Group gap="xs">
         <Button variant="default" disabled={working} onClick={onBack}>العودة إلى الحسابات</Button>
-        {!creating && !token && !userKey && <Button leftSection={<IconPlus size={18} />} disabled={!canCreate}
+        {!formOpen && <Button leftSection={<IconPlus size={18} />} disabled={!canCreate}
           onClick={openForm}>مفتاح جديد</Button>}
       </Group>
     } />
@@ -166,9 +186,9 @@ export function NewsroomKeysPanel({ accounts, onBack }: {
       </Group>
     </Alert>}
     {!accounts.length && <Alert>أنشئ حساب «ويب فقط» بدور مشغّل من صفحة الحسابات لربطه بمفتاح.</Alert>}
-    {creating && keys.data && <Paper withBorder p="lg" radius="md" component="form" onSubmit={create}>
+    {(creating || editing) && keys.data && <Paper withBorder p="lg" radius="md" component="form" onSubmit={saveKey}>
       <Stack>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+        {editing ? <Text fw={600}>صلاحيات مفتاح {editing.label}</Text> : <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
           <TextInput label="اسم المفتاح" value={label} maxLength={80}
             onChange={event => setLabel(event.currentTarget.value)} required disabled={working} />
           <NativeSelect label="حساب التكامل" value={username} required disabled={working}
@@ -176,7 +196,7 @@ export function NewsroomKeysPanel({ accounts, onBack }: {
               value: account.username, label: account.displayName === account.username ? account.username :
                 account.displayName + ' (' + account.username + ')',
             }))]} onChange={event => setUsername(event.currentTarget.value)} />
-        </SimpleGrid>
+        </SimpleGrid>}
         <Stack gap="xs">
           <Text fw={600}>الصلاحيات</Text>
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
@@ -191,10 +211,13 @@ export function NewsroomKeysPanel({ accounts, onBack }: {
           {!keys.data.airEnabled && <Text size="sm" c="dimmed">أوامر البث معطّلة من إعدادات المحطة.</Text>}
         </Stack>
         <Group justify="flex-end">
-          <Button variant="default" disabled={working} onClick={() => setCreating(false)}>رجوع</Button>
-          <Button type="submit" loading={working}
-            disabled={!label.trim() || !username || (!capture && Object.values(permissions).every(level => level === 'none'))}>
-            إنشاء المفتاح
+          <Button variant="default" disabled={working} onClick={() => {
+            setCreating(false)
+            setEditing(null)
+            setError('')
+          }}>رجوع</Button>
+          <Button type="submit" loading={working} disabled={creating && (!label.trim() || !username || !hasScope)}>
+            {editing ? 'حفظ الصلاحيات' : 'إنشاء المفتاح'}
           </Button>
         </Group>
       </Stack>
@@ -231,7 +254,8 @@ export function NewsroomKeysPanel({ accounts, onBack }: {
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
               {sections.map(([section, title]) => <NativeSelect key={section} label={title} value={link.permissions[section]}
-                data={levelOptions.slice(0, Object.keys(levels).indexOf(userKey.permissions[section]) + 1)}
+                data={levelOptions.filter((option, optionIndex) =>
+                  option.value === link.permissions[section] || optionIndex <= Object.keys(levels).indexOf(userKey.permissions[section]))}
                 disabled={working} onChange={event => editLink(index, {
                   ...link, permissions: { ...link.permissions, [section]: event.currentTarget.value },
                 })} />)}
@@ -274,12 +298,16 @@ export function NewsroomKeysPanel({ accounts, onBack }: {
               )}
             </Group>
             {key.permissions.capture && <Badge variant="light">التقاط خرج البث</Badge>}
+            {!key.permissions.capture && sections.every(([section]) => key.permissions[section] === 'none') &&
+              <Badge variant="default">بلا صلاحيات</Badge>}
             <Text size="xs" c="dimmed">{formatDateTime(key.createdAt)}</Text>
           </Stack>
           <Group gap="xs">
-            <Button variant="light" size="xs" disabled={working || !!userKey}
+            <Button variant="light" size="xs" leftSection={<IconPencil size={16} />} disabled={working || formOpen}
+              aria-label={'تعديل صلاحيات مفتاح ' + key.label} onClick={() => openPermissions(key)}>تعديل الصلاحيات</Button>
+            <Button variant="light" size="xs" disabled={working || formOpen}
               onClick={() => void openUsers(key)}>الحسابات المرتبطة</Button>
-            <Button variant="subtle" color="red" size="xs" disabled={working || !!userKey}
+            <Button variant="subtle" color="red" size="xs" disabled={working || formOpen}
               aria-label={'إلغاء مفتاح ' + key.label} onClick={() => confirmRevoke(key)}>إلغاء المفتاح</Button>
           </Group>
         </Group>

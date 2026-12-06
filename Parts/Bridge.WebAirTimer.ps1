@@ -55,9 +55,9 @@ function Invoke-WebAirTimer {
         (Get-JsonProp $template 'Bulletin') -or (Test-PermanentGraphicAutoHideProtected -Key $key -Layer $layer) -or
         (Test-PermanentGraphicAutoHideProtected -Layer $layer)) { return @{ ok = $false; error = 'live_timer_managed' } }
 
-    $snapshotId = ([string](Get-JsonProp $snapshot 'ActiveId')).Trim().Trim('{', '}').ToLowerInvariant()
+    $shownId = ([string](Get-JsonProp $snapshot 'ActiveId')).Trim().Trim('{', '}').ToLowerInvariant()
+    $snapshotId = $shownId
     $currentId = ([string](Get-JsonProp $current 'ActiveId')).Trim().Trim('{', '}').ToLowerInvariant()
-    if ($snapshotId -cne $currentId) { return $stale }
     $snapshotStart = [long](Get-JsonProp $snapshot 'EngineStartedAtTicks')
     $confirmed = (Get-JsonProp $snapshot 'EventIdentityConfirmed') -eq $true
     if ($exitScene -and -not $confirmed) {
@@ -72,6 +72,9 @@ function Invoke-WebAirTimer {
         $snapshotStart -le 0 -or $device -cne [string](Get-JsonProp $snapshot 'DevicePath')) {
         return @{ ok = $false; error = 'live_timer_unverified' }
     }
+    # Monitoring may record the engine ID in place of the SHOW command ID.
+    # For urgent exit, accept it only when SHOW already correlated that exact ID.
+    if ($currentId -cne $shownId -and (-not $exitScene -or $currentId -cne $snapshotId)) { return $stale }
     $status = if ($exitScene) { Get-WebLayerStatus -Layer $layer -RequireConsistentIdentity } else { Get-WebLayerStatus -Layer $layer }
     $stamp = Get-CinegyLayerReviewStamp -Status $status
     if (-not $stamp) { return @{ ok = $false; error = 'live_timer_unverified' } }

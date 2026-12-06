@@ -31,6 +31,7 @@ function Get-WhatsNewSectionsEn {
         in an English note.
     #>
     return @(
+                @{ Version = '9.1.31'; Items = @('Schedule the exit of the current urgent even when Cinegy reports a different ID for the same verified scene.') },
                 @{ Version = '9.1.30'; Items = @('Change the permissions of an existing API key from Accounts.') },
                 @{ Version = '9.1.29'; Items = @('Connected newsroom apps can capture the broadcast output, correct or remove an urgent on air, and send commands under a linked operator account.') },
                 @{ Version = '9.1.28'; Items = @('Create and revoke API keys from Accounts in the web app. Choose the sections and access level for each connected program.') },
@@ -428,6 +429,7 @@ function Get-WhatsNewSections {
     #>
     if ((Get-BridgeLanguage) -eq 'en') { return @(Get-WhatsNewSectionsEn) }
     return @(
+                @{ Version = '9.1.31'; Items = @('اضبط مؤقّت خروج العاجل المعروض حتى عندما يعطيه Cinegy معرّفًا مختلفًا للمشهد نفسه.') },
                 @{ Version = '9.1.30'; Items = @('عدّل صلاحيات المفتاح الحالي من «الحسابات ← مفاتيح API ← تعديل الصلاحيات». يبدأ تطبيقها عند الطلب التالي.') },
                 @{ Version = '9.1.29'; Items = @('يمكن للبرامج المتصلة أخذ لقطة من خرج البث وتصحيح العاجل المعروض أو إنهاؤه. ويمكن ربط محرّري البرنامج بحسابات مشغّلين وصلاحيات فردية.') },
                 @{ Version = '9.1.28'; Items = @('أنشئ مفاتيح API وألغها من شاشة الحسابات في الويب. اختر الأقسام ومستوى الوصول لكل برنامج متصل.') },

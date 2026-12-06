@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.31
+
+Urgent exit timers now keep working when Cinegy reports its own ID for the same verified scene. Confirmation still checks the layer, the live scene identity and its start time.
+
 ## Version 9.1.30
 
 Administrators can change the scopes of an existing newsroom API key from Accounts. Updated scopes apply on the next request with the existing credential.

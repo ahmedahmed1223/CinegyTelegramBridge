@@ -564,9 +564,16 @@ Describe 'Persistent timed-show auto-hide timers' {
         $script:autoHideFile = $script:OriginalAutoHideFileForTest
     }
 
-    It 'arms an early urgent exit and keeps the configured hard hide pending if exit fails' {
+    It 'arms an early urgent exit only for the correlated Cinegy scene (<ProjectedId>, <StatusTicks>)' -TestCases @(
+        @{ ProjectedId = 'show-command'; StatusTicks = 777L; Accepted = $true }
+        @{ ProjectedId = 'engine-original'; StatusTicks = 777L; Accepted = $true }
+        @{ ProjectedId = 'engine-replacement'; StatusTicks = 777L; Accepted = $false }
+        @{ ProjectedId = 'engine-original'; StatusTicks = 888L; Accepted = $false }
+    ) {
+        param($ProjectedId, $StatusTicks, $Accepted)
+        $script:ExitProofTicksForTest = $StatusTicks
         $shown = [datetimeoffset]::FromUnixTimeSeconds(([datetimeoffset]::UtcNow).ToUnixTimeSeconds() - 10)
-        $script:OnAir[7] = @{ Key = 'Urgent'; ActiveId = 'show-command'; At = $shown; UserId = 2L }
+        $script:OnAir[7] = @{ Key = 'Urgent'; ActiveId = $ProjectedId; At = $shown; UserId = 2L }
         $script:LastSuccessfulLayerShows[7] = @{
             Key = 'Urgent'; ActiveId = 'show-command'; DevicePath = 'gfx_7'
             WebTextIdentity = @{ ActiveId = 'engine-original'; StartedAtTicks = 777L }
@@ -580,12 +587,17 @@ Describe 'Persistent timed-show auto-hide timers' {
         Mock Get-EffectiveAutoHideSeconds { 1800 }
         Mock Get-WebLayerStatus { [pscustomobject]@{ Success = $true; IsOnAir = $true; ActiveId = 'engine-original' } }
         Mock Get-TitlerLayerStatus { [pscustomobject]@{ Success = $true; IsOnAir = $true; ActiveId = 'engine-original' } }
-        Mock Get-CinegyStatusStartTicks { 777L }
+        Mock Get-CinegyStatusStartTicks { $script:ExitProofTicksForTest }
         Mock Invoke-ExitLayer { $false }
         Mock Add-AuditEntry {}
         Mock Publish-WebChannelState {}
 
         $inspect = Invoke-WebAirTimer -Arguments @{ actor = 2L; action = 'inspectExit'; layer = 7 }
+        if (-not $Accepted) {
+            $inspect.error | Should -BeExactly 'live_timer_stale'
+            $script:AutoHideQueue.Count | Should -Be 0
+            return
+        }
         $inspect.ok | Should -BeTrue -Because ([string](Get-JsonProp $inspect 'error'))
         $tooLate = Invoke-WebAirTimer -Arguments @{ actor = 2L; action = 'previewExit'; layer = 7; seconds = 1800 }
         $tooLate.error | Should -BeExactly 'live_timer_exit_capped'

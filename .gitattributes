@@ -17,6 +17,8 @@
 *.md    text eol=lf
 *.json  text eol=lf
 *.gs    text eol=lf
+# Generated types are compared byte-for-byte by openapi-typescript --check.
+Web/Client/src/api/schema.d.ts text eol=lf
 
 # C# sources for the manager app.
 *.cs      text eol=crlf

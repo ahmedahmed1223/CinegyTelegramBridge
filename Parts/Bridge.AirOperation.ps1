@@ -1124,10 +1124,27 @@ function Invoke-ShowTemplateResult {
 
         $suffix = ""
         if ($AutoHideSeconds -gt 0) {
-            $timerSaved = $activeIdConfirmed -and (Set-AutoHideTimer -Layer ([int]$template.Layer) -Seconds $AutoHideSeconds `
-                    -ChatId $ChatId -UserId $UserId -TemplateKey $Key -ActiveId $activeId -ActiveIdConfirmed $true)
+            $timerActiveId = if ($activeIdConfirmed) { $activeId } else { '' }
+            $timerTarget = @{}
+            if (-not $timerActiveId -and $ManualUrgent) {
+                # The row promises a timed HIDE. Reuse only the engine identity
+                # correlated during its SHOW, not a later monitoring observation.
+                $correlation = Get-JsonProp $identity 'WebTextIdentity'
+                $correlatedId = [string](Get-JsonProp $correlation 'ActiveId')
+                $startedAt = [long](Get-JsonProp $correlation 'StartedAtTicks')
+                $devicePath = (Resolve-AirGfxDevice -Layer ([int]$template.Layer)).StatusPath
+                if ($correlatedId -and $startedAt -gt 0 -and
+                    (Get-WebRollbackDirectDevice -Layer ([int]$template.Layer) -ExpectedDevicePath $devicePath)) {
+                    $timerActiveId = $correlatedId
+                    $timerTarget = @{
+                        SingleSceneOnly = $true; ExpectedDevicePath = $devicePath; ExpectedLayerStartedAtTicks = $startedAt
+                    }
+                }
+            }
+            $timerSaved = $timerActiveId -and (Set-AutoHideTimer @timerTarget -Layer ([int]$template.Layer) -Seconds $AutoHideSeconds `
+                    -ChatId $ChatId -UserId $UserId -TemplateKey $Key -ActiveId $timerActiveId -ActiveIdConfirmed $true)
             Set-JsonProp $result 'AutoHideArmed' $timerSaved
-            $suffix = if (-not $activeIdConfirmed) {
+            $suffix = if (-not $timerActiveId) {
                 (T 'air.autoHideNotSet')
             }
             elseif ($timerSaved) {

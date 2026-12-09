@@ -554,7 +554,10 @@ function Update-AutoHideQueue {
                     if (-not (Invoke-ExitLayer @reviewedTarget @timerActor)) { throw 'Exit not confirmed' }
                 }
                 else {
-                    if ($reviewedTarget.Count) { $reviewedTarget.ReviewedTimer = $true }
+                    if ($reviewedTarget.Count) {
+                        $reviewedTarget.ReviewedTimer = $true
+                        $reviewedTarget.RequireConsistentIdentity = $true
+                    }
                     if (-not (Invoke-HideLayer @reviewedTarget @timerActor)) { throw 'Hide not confirmed' }
                 }
             }

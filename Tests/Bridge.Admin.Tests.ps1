@@ -2316,6 +2316,7 @@ Describe 'The log can be read one past day at a time' {
     }
 
     It 'refuses a day it cannot honestly answer for' {
+        Mock Get-Date { [datetime]'2026-09-08T12:00:00' }
         $day = [datetime]::MinValue
         Get-BridgeLogDay -Value '2026-09-07' -Result ([ref]$day) | Should -BeTrue
         $day | Should -Be ([datetime]'2026-09-07')

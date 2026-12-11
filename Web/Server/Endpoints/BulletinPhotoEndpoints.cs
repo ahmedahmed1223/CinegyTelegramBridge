@@ -15,10 +15,12 @@ internal static class BulletinPhotoEndpoints
     private sealed record UploadPolicy(string Directory, int MaximumBytes);
     private sealed record PreviewFile(string Root, string Path);
 
-    public static void Map(RouteGroupBuilder bulletin)
+    public static void Map(RouteGroupBuilder bulletin, bool includeInsert = false)
     {
         DescribeUpload(bulletin.MapPost("/photo", UploadPhoto).Accepts<Stream>("application/octet-stream"));
         DescribeUpload(bulletin.MapPost("/photo-row", UploadRow).Accepts<BulletinPhotoRowUpload>("multipart/form-data"));
+        if (includeInsert)
+            DescribeUpload(bulletin.MapPost("/photo-row/insert", InsertRow).Accepts<BulletinPhotoRowUpload>("multipart/form-data"));
         bulletin.MapGet("/preview-image", Preview)
             .Produces(200, contentType: "image/png", additionalContentTypes: ["image/jpeg", "image/bmp", "image/gif", "image/webp"])
             .Produces<ErrorResponse>(403)
@@ -121,21 +123,28 @@ internal static class BulletinPhotoEndpoints
     }
 
     private static Task<IResult> UploadPhoto(string id, string? rowId, int revision, string? field, bool? createRow,
-        IBridgeChannel bridge, HttpContext http) => Upload(id, rowId, revision, field, createRow, false, bridge, http);
+        IBridgeChannel bridge, HttpContext http) => Upload(id, rowId, revision, field, createRow, false, null, bridge, http);
 
     private static Task<IResult> UploadRow(string id, int revision, string field, IBridgeChannel bridge, HttpContext http) =>
-        Upload(id, null, revision, field, true, true, bridge, http);
+        Upload(id, null, revision, field, true, true, null, bridge, http);
+
+    private static Task<IResult> InsertRow(string id, string beforeRowId, int revision, string field, IBridgeChannel bridge, HttpContext http) =>
+        Upload(id, null, revision, field, true, true, beforeRowId, bridge, http);
 
     private static async Task<IResult> Upload(string id, string? rowId, int revision, string? field, bool? createRow,
-        bool withRowValues, IBridgeChannel bridge, HttpContext http)
+        bool withRowValues, string? beforeRowId, IBridgeChannel bridge, HttpContext http)
     {
         http.Response.Headers.CacheControl = "no-store";
         if (revision < 1 || id.Length is < 1 or > 64 || rowId is { Length: < 1 or > 64 } ||
-            field is { Length: > 256 } || (createRow == true) == (rowId is not null))
+            beforeRowId is { Length: < 1 or > 64 } || field is { Length: > 256 } ||
+            (createRow == true) == (rowId is not null))
             return Error("bulletin_photo_invalid");
         var actor = http.User.UserId();
         var cancellation = http.RequestAborted;
-        var prepare = await bridge.SendAsync("bulletin.photo", new { actor, action = "prepare", id, rowId, revision, field, createRow }, cancellation);
+        var prepare = await bridge.SendAsync("bulletin.photo", new
+        {
+            actor, action = beforeRowId is null ? "prepare" : "prepareInsert", id, rowId, beforeRowId, revision, field, createRow
+        }, cancellation);
         if (!prepare.Ok) return Error(prepare.Error);
         var policy = prepare.Data.Deserialize<UploadPolicy>(JsonDefaults.Options);
         if (policy is null || string.IsNullOrEmpty(policy.Directory) ||
@@ -191,7 +200,10 @@ internal static class BulletinPhotoEndpoints
             }
             if (bytes == 0) return Error("bulletin_photo_invalid");
             await staged.FlushAsync(cancellation);
-            var reply = await bridge.SendAsync("bulletin.photo", new { actor, action = "apply", id, rowId, revision, field, createRow, upload, values }, cancellation);
+            var reply = await bridge.SendAsync("bulletin.photo", new
+            {
+                actor, action = beforeRowId is null ? "apply" : "applyInsert", id, rowId, beforeRowId, revision, field, createRow, upload, values
+            }, cancellation);
             return reply.Ok ? Results.Ok(reply.Data.Deserialize<BulletinEditor>(JsonDefaults.Options)) : Error(reply.Error);
         }
         catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)

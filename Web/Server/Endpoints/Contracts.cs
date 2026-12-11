@@ -65,7 +65,8 @@ public sealed record OutputCapture(string Id, string State, string Kind, string 
 public sealed record ContentItem(string Title, string State, int? Rows, string? Id, bool? Enabled, Dictionary<string, string>? Values,
     UrgentItemTiming? Timing = null, int? Position = null);
 public sealed record ContentPage(IReadOnlyList<ContentItem> Items, int Page, int PageCount, int Total, int? Revision,
-    IReadOnlyList<TemplateFieldDto>? Fields, int? CollectionTotal = null);
+    IReadOnlyList<TemplateFieldDto>? Fields, int? CollectionTotal = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CanInsert = null);
 public sealed record ProgrammeBoardSummary(string Id, string Name, int Rows);
 public sealed record ProgrammeBoardList(ProgrammeBoardSummary[] Items, int Total, int Page, int PageCount, bool CanCreate);
 public sealed record ProgrammeBoardTemplate(string Key, string Label, int Layer);
@@ -105,7 +106,9 @@ public sealed record BulletinScheduleRequest(string Action, string Id, int? Revi
     string? ScheduleId = null, int? Page = null);
 public sealed record BulletinEditor(string Id, string Name, string Design, int Revision, bool OnAir, bool PlaybackSupported, bool HeadlinePaste,
     BulletinField[] Fields, BulletinRow[] Rows, int Page, int PageCount, int Total, BulletinTiming? Timing,
-    string? ImageField = null, BulletinImageChoice[]? ImageChoices = null, bool CanUploadPhoto = false, string[]? PhotoFields = null);
+    string? ImageField = null, BulletinImageChoice[]? ImageChoices = null, bool CanUploadPhoto = false, string[]? PhotoFields = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CanInsert = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CanInsertPhoto = null);
 public sealed record BulletinTiming(int DelayFrames, int IntroExtraFrames, int LastRowFrames, bool SyncToLoop,
     int LoopFrames, double Fps, int EffectiveIntroFrames, int EffectiveLastFrames, string FitNote);
 public sealed record BulletinTimingInput(int? DelayFrames = null, int? IntroExtraFrames = null, int? LastRowFrames = null, bool? SyncToLoop = null);
@@ -142,7 +145,8 @@ public sealed record TickerDraftRequest(string Action, string? Revision = null, 
     long? PublishAtMs = null, int? PausedPage = null, int? Destination = null);
 public sealed record TickerPausedPage(string[] Items, int Page, int PageCount, int Total, int Offset);
 public sealed record TickerDraft(string Revision, string[] Items, DateTimeOffset? ScheduledAt, bool CanRemove, int MaxItems, TickerPausedPage Paused, bool CanClear,
-    string? SharedDraftKey = null, string[]? RowKeys = null, bool? CanManage = null);
+    string? SharedDraftKey = null, string[]? RowKeys = null, bool? CanManage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CanInsert = null);
 public sealed record TickerConflict(string Review, string[] Items);
 public sealed record TickerPastePreview(string Review, string[] Items, int Duplicates, int TooLong, int NoRoom, bool AtTop);
 public sealed record TickerTxtPreview(string Review, string[] Items, string[] CurrentItems, int Duplicates, bool Identical, bool CancelsSchedule);

@@ -68,10 +68,11 @@ function Get-NewsTickerSharedRowKeys {
 }
 
 function Set-NewsTickerDraftItems {
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Draft, [string[]]$Items, [switch]$ClearSchedule)
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Draft, [string[]]$Items, [switch]$ClearSchedule,
+        [string[]]$RowKeys)
     $candidate = Copy-NewsTickerDraft -Draft $Draft
     if (Get-JsonProp $candidate 'WebShareId') {
-        $candidate.WebRowKeys = @(Get-NewsTickerSharedRowKeys -Draft $Draft -Items $Items)
+        $candidate.WebRowKeys = @(if ($RowKeys) { $RowKeys } else { Get-NewsTickerSharedRowKeys -Draft $Draft -Items $Items })
     }
     $candidate.Items = @($Items)
     $candidate.UpdatedAt = (Get-Date).ToString('o')
@@ -261,11 +262,25 @@ function Enable-NewsTickerWebSharing {
     return $true
 }
 
-function Add-NewsTickerDraftItem { param([long]$UserId,[string]$Text,$Draft = (Get-NewsTickerDraft -UserId $UserId),[switch]$SkipDuplicate)
+function Add-NewsTickerDraftItem {
+    param([long]$UserId, [string]$Text, $Draft = (Get-NewsTickerDraft -UserId $UserId), [switch]$SkipDuplicate, [int]$BeforeIndex = -1)
     if (-not $Draft) { return $false }
     $parsed = ConvertFrom-NewsTickerText -Text $Text -Separator ([string](Get-Setting 'NewsItemSeparator')) -MaxItemLength (Get-SettingInt 'NewsMaxItemLength' 1) -MaxItems 1
     if (-not $parsed.Success -or @($parsed.Items).Count -ne 1) { return $false }
     if ($SkipDuplicate -and [Array]::IndexOf([string[]]@($Draft.Items), [string]$parsed.Items[0]) -ge 0) { return $true }
+    if ($BeforeIndex -ge 0) {
+        $ordered = [System.Collections.Generic.List[string]]::new([string[]]@($Draft.Items))
+        if ($BeforeIndex -ge $ordered.Count) { return $false }
+        $keys = [string[]]@(Get-JsonProp $Draft 'WebRowKeys' | Where-Object { $null -ne $_ })
+        $ordered.Insert($BeforeIndex, $parsed.Items[0])
+        if ($keys.Count -eq $ordered.Count - 1) {
+            $orderedKeys = [System.Collections.Generic.List[string]]::new($keys)
+            $orderedKeys.Insert($BeforeIndex, [guid]::NewGuid().ToString('N'))
+            $keys = $orderedKeys.ToArray()
+        }
+        else { $keys = @() }
+        return (Set-NewsTickerDraftItems -Draft $Draft -Items $ordered.ToArray() -RowKeys $keys)
+    }
     # Newest first, because that is what a ticker is for: the item just typed
     # is the one that matters, and appending buried it behind however many
     # older items the draft already held. NewNewsItemAtTop turns it back into

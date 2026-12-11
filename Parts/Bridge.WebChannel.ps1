@@ -1597,6 +1597,7 @@ function Get-WebContentPage {
     return @{ ok = $true; data = @{
         items = $items; page = $window.Page; pageCount = $window.PageCount; total = $filteredEntries.Count; collectionTotal = $entries.Count
         revision = $revision; fields = $fields
+        canInsert = $(if ($view -eq 'urgent') { $true })
     } }
 }
 
@@ -1690,6 +1691,7 @@ function Get-WebBulletinEditor {
         fields = $fields; rows = $items; page = $window.Page; pageCount = $window.PageCount; total = $rows.Count
         imageField = $imageField; imageChoices = $imageChoices
         canUploadPhoto = [bool]($imageField -and $imageField -cin $photoFields); photoFields = $photoFields
+        canInsert = $true; canInsertPhoto = $(if ($photoFields.Count -gt 0) { $true })
     }
 }
 
@@ -2012,7 +2014,7 @@ function Invoke-WebBulletinEdit {
         }
         $editArgs.BulletinId = $id
         $rowId = [string](Get-JsonProp $Arguments 'rowId')
-        if ($action -in 'update', 'up', 'down', 'skip', 'remove' -and -not $rowId) {
+        if ($action -in 'insert', 'update', 'up', 'down', 'skip', 'remove' -and -not $rowId) {
             return @{ ok = $false; error = 'bulletin_invalid' }
         }
         switch ($action) {
@@ -2049,14 +2051,14 @@ function Invoke-WebBulletinEdit {
             'skip' { $result = Switch-MojazBulletinRowSkip @editArgs -RowId $rowId }
             'remove' { $result = Remove-MojazBulletinRow @editArgs -RowId $rowId }
             { $_ -in 'up', 'down' } { $result = Move-MojazBulletinRow @editArgs -RowId $rowId -Direction $action }
-            { $_ -in 'add', 'update' } {
+            { $_ -in 'add', 'insert', 'update' } {
                 $values = Get-JsonProp $Arguments 'values'
                 $allFields = @(Get-WebBulletinFields -Bulletin $bulletin)
                 $fields = @($allFields | Where-Object { $_.kind -eq 'text' })
                 $imageField = Get-WebBulletinImageField -Fields $allFields
                 $imageMode = [string](Get-JsonProp $Arguments 'imageMode')
                 $imageSource = [string](Get-JsonProp $Arguments 'imageSourceRowId')
-                $requireStory = $action -eq 'add' -and (Get-MojazBulletinDesignKey -Bulletin $bulletin) -eq $script:MojazTemplateKey -and
+                $requireStory = $action -in 'add', 'insert' -and (Get-MojazBulletinDesignKey -Bulletin $bulletin) -eq $script:MojazTemplateKey -and
                     (Test-WebBulletinHeadlineFormat -Fields $fields)
                 $rowArgs = Read-WebBulletinRowArguments -Values $values -Fields $fields -RequireStory:$requireStory
                 if (-not $rowArgs -or ($fields.Count -eq 0 -and -not $imageMode)) { return @{ ok = $false; error = 'bulletin_invalid' } }
@@ -2081,7 +2083,8 @@ function Invoke-WebBulletinEdit {
                 # Clear stale design aliases for the names the bot edits directly.
                 $designFields = $rowArgs.Fields
                 $rowArgs.Remove('Fields')
-                if ($action -eq 'add') {
+                if ($action -in 'add', 'insert') {
+                    if ($action -eq 'insert') { $rowArgs.BeforeRowId = $rowId }
                     $filled = Get-MojazFieldValues -Fields $designFields
                     if ($filled.Count -gt 0) { $rowArgs.Fields = $filled }
                     $result = Add-MojazBulletinRow @editArgs @rowArgs
@@ -2100,7 +2103,8 @@ function Invoke-WebBulletinEdit {
     $saved = if ($action -in 'create', 'copy') { @(Get-JsonProp $script:MojazLibrary 'Bulletins')[-1] }
     else { Get-MojazBulletin -Library $script:MojazLibrary -BulletinId $id }
     if ($action -eq 'add') { $page = [int]::MaxValue }
-    if ($action -in 'up', 'down') {
+    if ($action -eq 'insert') { $rowId = $result.InsertedRowId }
+    if ($action -in 'insert', 'up', 'down') {
         $page = Get-MojazRowPage -Rows @(Get-JsonProp $saved 'Rows' | Where-Object { $null -ne $_ }) -RowId $rowId -PageSize 20
     }
     Add-AuditEntry "Web bulletin $action by $(Format-UserAuditActor -UserId $actor) ($([string]$saved.Id))"
@@ -2338,12 +2342,19 @@ function Get-WebBulletinPhotoAdmission {
     $rowId = [string](Get-JsonProp $Arguments 'rowId')
     $newRow = Get-JsonProp $Arguments 'createRow'
     $createRow = $newRow -is [bool] -and $newRow
+    $beforeRowId = [string](Get-JsonProp $Arguments 'beforeRowId')
+    $inserting = (Get-JsonProp $Arguments 'action') -cin 'prepareInsert', 'applyInsert'
+    if ($inserting -and (-not $createRow -or -not $beforeRowId)) {
+        return @{ ok = $false; error = 'bulletin_photo_invalid' }
+    }
+    if (-not $inserting -and $beforeRowId) { return @{ ok = $false; error = 'bulletin_photo_invalid' } }
     if (-not $id -or (-not $rowId -and -not $createRow)) { return @{ ok = $false; error = 'not_found' } }
     if ($createRow -and $rowId) { return @{ ok = $false; error = 'bulletin_photo_invalid' } }
     $bulletin = Get-MojazBulletin -Library $script:MojazLibrary -BulletinId $id
     if (-not $bulletin) { return @{ ok = $false; error = 'not_found' } }
     if ((Get-JsonProp $Arguments 'revision') -ne (Get-JsonProp $bulletin 'Revision')) { return @{ ok = $false; error = 'bulletin_stale' } }
-    if (-not $createRow -and $rowId -cnotin @(Get-JsonProp $bulletin 'Rows' | ForEach-Object { [string](Get-JsonProp $_ 'Id') })) {
+    $targetRowId = if ($inserting) { $beforeRowId } else { $rowId }
+    if ($targetRowId -and $targetRowId -cnotin @(Get-JsonProp $bulletin 'Rows' | ForEach-Object { [string](Get-JsonProp $_ 'Id') })) {
         return @{ ok = $false; error = 'not_found' }
     }
     $fields = @(Get-WebBulletinFields -Bulletin $bulletin)
@@ -2375,7 +2386,8 @@ function Get-WebBulletinPhotoAdmission {
         }
     }
     return @{ ok = $true; Actor = $actor; BulletinId = $id; RowId = $rowId; Directory = $destination.Directory
-        Size = $size; Scene = $destination.Scene; Field = $field; CreateRow = $createRow; RowArguments = $rowArguments }
+        Size = $size; Scene = $destination.Scene; Field = $field; CreateRow = $createRow; RowArguments = $rowArguments
+        BeforeRowId = $beforeRowId }
 }
 
 function Start-WebBulletinPhotoRequest {
@@ -2385,11 +2397,11 @@ function Start-WebBulletinPhotoRequest {
     $admission = Get-WebBulletinPhotoAdmission -Arguments $arguments
     if (-not $admission.ok) { return $admission }
     $action = Get-JsonProp $arguments 'action'
-    if ($action -ceq 'prepare') {
+    if ($action -cin 'prepare', 'prepareInsert') {
         return @{ ok = $true; data = @{ directory = $script:mojazWebUploadDirectory; maximumBytes = 10MB } }
     }
     $upload = [string](Get-JsonProp $arguments 'upload')
-    if ($action -cne 'apply' -or $upload -cnotmatch '^[a-f0-9]{32}$') { return @{ ok = $false; error = 'bulletin_photo_invalid' } }
+    if ($action -cnotin 'apply', 'applyInsert' -or $upload -cnotmatch '^[a-f0-9]{32}$') { return @{ ok = $false; error = 'bulletin_photo_invalid' } }
     if ($script:WebBulletinPhotoRequest) { return @{ ok = $false; error = 'bulletin_photo_busy' } }
     $sourcePath = Join-Path $script:mojazWebUploadDirectory "web-$upload.image"
     $source = Get-Item -LiteralPath $sourcePath -ErrorAction SilentlyContinue
@@ -2469,7 +2481,7 @@ function Complete-WebBulletinPhotoRequest {
     else { @{ MediaField = $admission.Field; MediaPath = $Pending.Path } }
     if ($admission.CreateRow) {
         $result = Add-MojazBulletinRows -Library $script:MojazLibrary -BulletinId $admission.BulletinId -UserId $admission.Actor `
-            -Rows @($attachment + $admission.RowArguments + @{ AllowImageOnly = $true })
+            -Rows @($attachment + $admission.RowArguments + @{ AllowImageOnly = $true }) -BeforeRowId $admission.BeforeRowId
     }
     else {
         if ($canonical) { $attachment.DesignFields = @{ $script:MojazImageVariable = '' } }
@@ -2481,7 +2493,9 @@ function Complete-WebBulletinPhotoRequest {
     Add-AuditEntry "Web bulletin photo attached by $(Format-UserAuditActor -UserId $admission.Actor) ($($admission.BulletinId))"
     $bulletin = Get-MojazBulletin -Library $script:MojazLibrary -BulletinId $admission.BulletinId
     $rows = @(Get-JsonProp $bulletin 'Rows')
-    $rowId = if ($admission.CreateRow) { [string](Get-JsonProp $rows[-1] 'Id') } else { $admission.RowId }
+    $rowId = if ($admission.BeforeRowId) { $result.InsertedRowId }
+    elseif ($admission.CreateRow) { [string](Get-JsonProp $rows[-1] 'Id') }
+    else { $admission.RowId }
     $page = Get-MojazRowPage -Rows $rows -RowId $rowId -PageSize 20
     return @{ ok = $true; data = Get-WebBulletinEditor -Bulletin $bulletin -Page $page }
 }
@@ -2560,13 +2574,16 @@ function Invoke-WebUrgentWrite {
     }
     $action = [string](Get-JsonProp $Arguments 'action')
     $id = [string](Get-JsonProp $Arguments 'id')
-    if ($action -ne 'add' -and (-not $id -or -not (Get-UrgentItem -Board $board -ItemId $id))) {
-        return @{ ok = $false; error = 'not_found' }
+    $position = -1
+    if ($action -ne 'add') {
+        if (-not $id) { return @{ ok = $false; error = 'not_found' } }
+        $position = Get-UrgentItemIndex -Board $board -ItemId $id
+        if ($position -lt 0) { return @{ ok = $false; error = 'not_found' } }
     }
     $row = Get-JsonProp $Arguments 'row'
     $result = $null
     switch ($action) {
-        { $_ -in 'add', 'update' } {
+        { $_ -in 'add', 'insert', 'update' } {
             $values = Get-JsonProp $row 'values'
             $enabled = Get-JsonProp $row 'enabled'
             $fields = @(Get-WebUrgentFields)
@@ -2591,13 +2608,14 @@ function Invoke-WebUrgentWrite {
             $text = $cells[0]
             $heading = if ($cells.Count -gt 1) { $cells[1] } else { '' }
             $maxLength = Get-SettingInt 'UrgentBoardMaxTextLength' 300
-            if ($action -eq 'add') {
+            if ($action -in 'add', 'insert') {
                 # Apply the same title and enabled validation as an edit before
                 # persisting the new row and its final revision together.
-                $result = Add-UrgentItem -Board $board -Text $text -MaxItems (Get-SettingInt 'UrgentBoardMaxItems' 40) -MaxLength $maxLength -UserId $actor
+                $beforeId = if ($action -eq 'insert') { $id } else { '' }
+                $result = Add-UrgentItem -Board $board -Text $text -MaxItems (Get-SettingInt 'UrgentBoardMaxItems' 40) -MaxLength $maxLength -UserId $actor -BeforeItemId $beforeId
                 if (-not $result.Success) { return @{ ok = $false; error = 'refused'; data = [string]$result.Error } }
                 $board = $result.Value
-                $id = $board.Items[-1].Id
+                $id = if ($action -eq 'insert') { $board.Items[$position].Id } else { $board.Items[-1].Id }
             }
             $changes = [ordered]@{ Text = $text; Enabled = $enabled }
             if ($cells.Count -gt 1) { $changes.Title = $heading }
@@ -2925,6 +2943,7 @@ function Get-WebTickerEditorState {
                 canRemove = $isOwner -and (Test-NewsTickerDeleteAccess -ChatId $Actor -UserId $Actor)
                 canClear = $isOwner -and (Test-NewsTickerClearAccess -ChatId $Actor -UserId $Actor)
                 maxItems = Get-SettingInt 'NewsMaxItems' 1
+                canInsert = $(if ($isOwner -or -not (Get-NewsPublishAt -Draft $draft)) { $true })
                 paused = @{ items = $pausedItems; page = $window.Page + 1; pageCount = $window.PageCount; total = $pausedTotal; offset = $window.StartIndex }
             }
             if ($shared) {
@@ -3200,6 +3219,25 @@ function Invoke-WebTickerEdit {
         (-not $isOwner -or (Get-JsonProp $Arguments 'review'))) {
         if (-not $isOwner -and (Get-NewsPublishAt -Draft $draft)) { return @{ ok = $false; error = 'ticker_scheduled_readonly' } }
         return Invoke-WebSharedTickerContribution -Actor $actor -Draft $draft -Arguments $Arguments -PausedPage $pausedPage
+    }
+    if ($action -eq 'insert') {
+        $shared = $shareId -cmatch '^[a-f0-9]{32}$'
+        if (-not $isOwner -and -not $shared) { return @{ ok = $false; error = 'ticker_locked' } }
+        if (-not $isOwner -and (Get-NewsPublishAt -Draft $draft)) { return @{ ok = $false; error = 'ticker_scheduled_readonly' } }
+        if ((Get-NewsTickerDraftRevision -Draft $draft) -cne [string](Get-JsonProp $Arguments 'revision') -or
+            ($shared -and (Get-JsonProp $Arguments 'review') -cne $shareId)) {
+            return @{ ok = $false; error = 'ticker_stale' }
+        }
+        $before = Get-JsonProp $Arguments 'index'
+        $count = @($draft.Items).Count
+        if (($before -isnot [int] -and $before -isnot [long]) -or $before -lt 0 -or $before -ge $count) {
+            return @{ ok = $false; error = 'ticker_invalid' }
+        }
+        if ($count -ge (Get-SettingInt 'NewsMaxItems' 1)) { return @{ ok = $false; error = 'ticker_full' } }
+        $inserted = Add-NewsTickerDraftItem -UserId $actor -Draft $draft -BeforeIndex ([int]$before) -Text ([string](Get-JsonProp $Arguments 'text'))
+        if (-not $inserted) { return @{ ok = $false; error = 'ticker_invalid' } }
+        Add-AuditEntry "Web ticker headline inserted by $(Format-UserAuditActor -UserId $actor)"
+        return @{ ok = $true; data = Get-WebTickerEditorState -Actor $actor -PausedPage $pausedPage }
     }
     if (-not $isOwner) { return @{ ok = $false; error = 'ticker_locked' } }
     if ((Get-NewsTickerDraftRevision -Draft $draft) -cne [string](Get-JsonProp $Arguments 'revision')) {

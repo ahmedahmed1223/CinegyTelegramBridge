@@ -145,7 +145,8 @@ function Add-UrgentItem {
         [int]$MaxItems = 40,
         [int]$MaxLength = 300,
         [datetimeoffset]$Now = [datetimeoffset]::Now,
-        [long]$UserId = 0
+        [long]$UserId = 0,
+        [string]$BeforeItemId = ''
     )
     $normalized = ConvertTo-UrgentText -Text $Text
     if ([string]::IsNullOrWhiteSpace($normalized)) { return (New-UrgentResult $false $null 'invalid_text' 'نصّ العاجل مطلوب.') }
@@ -168,7 +169,14 @@ function Add-UrgentItem {
         UpdatedAt = $Now.ToString('o')
         UpdatedBy = $UserId
     }
-    $copy.Items = @($items + $item)
+    if ($BeforeItemId) {
+        $position = Get-UrgentItemIndex -Board $copy -ItemId $BeforeItemId
+        if ($position -lt 0) { return (New-UrgentResult $false $null 'not_found' 'العاجل غير موجود.') }
+        $ordered = [System.Collections.Generic.List[object]]::new([object[]]$items)
+        $ordered.Insert($position, $item)
+        $copy.Items = $ordered.ToArray()
+    }
+    else { $copy.Items = @($items + $item) }
     $copy.Revision = [int](Get-UrgentProperty $copy 'Revision' 0) + 1
     return (New-UrgentResult $true $copy)
 }

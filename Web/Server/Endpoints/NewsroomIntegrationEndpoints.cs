@@ -61,7 +61,7 @@ public static partial class ContentEndpoints
         api.MapGet("/bulletins/preview", PreviewBulletin).Produces<BulletinPreview>();
         api.MapPost("/bulletins/paste", PasteBulletin).Produces<BulletinPasteResult>();
         var bulletinMedia = api.MapGroup("/bulletins").WithMetadata(new EditorialUpload());
-        BulletinPhotoEndpoints.Map(bulletinMedia);
+        BulletinPhotoEndpoints.Map(bulletinMedia, includeInsert: true);
         BulletinSceneImageEndpoints.Map(bulletinMedia);
         BulletinManagementEndpoints.Map(api.MapGroup("/bulletins/management"));
         BulletinAfterUrgentEndpoints.Map(api.MapGroup("/bulletins/after-urgent"));
@@ -158,7 +158,7 @@ public static partial class ContentEndpoints
 
     private static IntegrationAccess ClassifyIntegrationCommand(object? command) => command switch
         {
-            UrgentWriteRequest { Action: "add" or "update" or "remove" or "up" or "down" or "timing" } => IntegrationAccess.Edit,
+            UrgentWriteRequest { Action: "add" or "insert" or "update" or "remove" or "up" or "down" or "timing" } => IntegrationAccess.Edit,
             UrgentManualRequest { Action: "options" or "preview" or "rehearse-preview" } => IntegrationAccess.Edit,
             UrgentManualRequest { Action: "show" or "hide" or "rehearse" } => IntegrationAccess.Air,
             UrgentTimingRequest { Action: "save" } => IntegrationAccess.Air,
@@ -168,7 +168,7 @@ public static partial class ContentEndpoints
             AirTimerCommand { Action: "applyExit" } => IntegrationAccess.Air,
             UrgentPlaybackRequest { Action: "preview" or "preview-selected" } => IntegrationAccess.Edit,
             UrgentPlaybackRequest { Action: "start" or "start-selected" or "pause" or "resume" or "skip" or "stop" } => IntegrationAccess.Air,
-            BulletinEditRequest { Action: "create" or "copy" or "rename" or "design" or "timing" or "add" or "update"
+            BulletinEditRequest { Action: "create" or "copy" or "rename" or "design" or "timing" or "add" or "insert" or "update"
                 or "remove" or "up" or "down" or "skip" } => IntegrationAccess.Edit,
             BulletinPlaybackRequest { Action: "review" } => IntegrationAccess.Edit,
             BulletinPlaybackRequest { Action: "start" or "stop" } => IntegrationAccess.Air,
@@ -176,7 +176,7 @@ public static partial class ContentEndpoints
             BulletinPasteRequest { Action: "preview" or "commit" } => IntegrationAccess.Edit,
             BulletinManagementReviewCommand or BulletinAfterUrgentReviewCommand => IntegrationAccess.Edit,
             BulletinManagementConfirmCommand or BulletinAfterUrgentConfirmCommand => IntegrationAccess.Air,
-            TickerDraftRequest { Action: "start" or "start_shared" or "add" or "update" or "remove" or "move" or "up" or "down"
+            TickerDraftRequest { Action: "start" or "start_shared" or "add" or "insert" or "update" or "remove" or "move" or "up" or "down"
                 or "discard" or "clear" or "pause" or "resume" or "share" or "handover" or "review_conflict"
                 or "preview_paste" or "apply_paste" or "request_lock" or "approve_lock" or "deny_lock" or "force_release" } => IntegrationAccess.Edit,
             TickerDraftRequest { Action: "publish" or "append" or "replace" or "schedule" or "unschedule" } => IntegrationAccess.Air,

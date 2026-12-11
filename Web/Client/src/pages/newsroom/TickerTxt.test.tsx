@@ -19,6 +19,7 @@ it('retries a failed draft refresh without uploading the saved file again', asyn
     sharedDraftKey: null,
     rowKeys: null,
     canManage: null,
+    canInsert: true,
   }
   vi.mocked(uploadTickerTxt).mockResolvedValueOnce({
     review: 'review-1',

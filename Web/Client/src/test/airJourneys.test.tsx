@@ -283,7 +283,7 @@ it.each([['Urgent', true], ['Bulletin', false]])('reviews urgent removal without
       <LiveStatusContext.Provider value={{ stream: 'live', bridgeOnline: true, status: urgentSnapshot() }}>
         <UrgentTable board={{ items: [{ id: 'row-1', title: 'خبر', state: 'ready', enabled: true, rows: null,
           values: { Text: 'خبر' }, position: 1 }], page: 0, pageCount: 1, total: 1, collectionTotal: 1, revision: 1,
-          fields: [{ name: 'Text', label: 'الخبر', required: true, sensitive: false, maxLength: 200 }] }}
+          fields: [{ name: 'Text', label: 'الخبر', required: true, sensitive: false, maxLength: 200 }], canInsert: true }}
           filtered={false} searchPending={false} selected={[]} onToggle={() => {}} onClear={() => {}}
           onSaved={async () => {}} onEditingChange={() => {}} />
       </LiveStatusContext.Provider>,

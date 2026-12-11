@@ -206,6 +206,115 @@ Describe 'Web channel: the pipe' {
     }
     AfterAll { Stop-WebChannel }
 
+    It 'inserts an urgent before its anchor once through the pipe' {
+        Mock Test-Authorized { $UserId -eq 4321 }
+        Mock Test-UrgentBoardAvailable { $true }
+        Mock Get-UrgentBoardFile { Join-Path $TestDrive 'insert-urgent.json' }
+        Mock Get-WebUrgentFields { @{ name = 'strap'; required = $true; maxLength = 100 } }
+        $oldBoard = $script:UrgentBoard
+        try {
+            $script:UrgentBoard = New-UrgentBoard
+            foreach ($headline in 'first', 'anchor', 'last') {
+                $script:UrgentBoard = (Add-UrgentItem -Board $script:UrgentBoard -Text $headline).Value
+            }
+            $list = (Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line '{"op":"content.list","args":{"actor":4321,"view":"urgent"}}') | ConvertFrom-Json
+            $request = @{ op = 'urgent.write'; args = @{
+                    actor = 4321; action = 'insert'; revision = $list.data.revision; id = $script:UrgentBoard.Items[1].Id
+                    row = @{ values = @{ strap = 'inserted' }; enabled = $false }
+                } }
+            $line = $request | ConvertTo-Json -Depth 8 -Compress
+            $saved = (Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $line) | ConvertFrom-Json
+            $saved.ok | Should -BeTrue
+            $list.data.canInsert | Should -BeTrue
+            $script:UrgentBoard.Items.Text | Should -Be @('first', 'inserted', 'anchor', 'last')
+            $script:UrgentBoard.Items[1].Enabled | Should -BeFalse
+            $saved.data.id | Should -Be $script:UrgentBoard.Items[1].Id
+            ((Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $line) | ConvertFrom-Json).error | Should -Be 'urgent_stale'
+            (Get-Content -LiteralPath (Get-UrgentBoardFile) -Raw | ConvertFrom-Json).Items.Text |
+                Should -Be @('first', 'inserted', 'anchor', 'last')
+        }
+        finally { $script:UrgentBoard = $oldBoard }
+    }
+
+    It 'inserts a bulletin row before its anchor once through the pipe' {
+        Mock Test-Authorized { $UserId -eq 4321 }
+        Mock Test-MojazAvailable { $true }
+        Mock Get-MojazLibraryFile { Join-Path $TestDrive 'insert-bulletin.json' }
+        Mock Get-MojazRowFieldPrompts {
+            @{ Name = 'title.Text'; Label = 'Title'; Kind = 'text' }
+            @{ Name = 'Subject.Text'; Label = 'Story'; Kind = 'text' }
+        }
+        $oldLibrary = $script:MojazLibrary
+        try {
+            $script:MojazLibrary = (Add-MojazBulletin -Library (New-MojazLibrary) -Name 'Insert bulletin').Value
+            $id = $script:MojazLibrary.Bulletins[0].Id
+            $rows = @(@{ Text = 'first' }, @{ Text = 'anchor' }, @{ Text = 'last' })
+            $script:MojazLibrary = (Add-MojazBulletinRows -Library $script:MojazLibrary -BulletinId $id -Rows $rows).Value
+            $bulletin = $script:MojazLibrary.Bulletins[0]
+            $request = @{ op = 'bulletin.edit'; args = @{
+                    actor = 4321; action = 'insert'; id = $id; rowId = $bulletin.Rows[1].Id; revision = $bulletin.Revision
+                    page = 0; values = @{ 'title.Text' = 'title'; 'Subject.Text' = 'inserted' }
+                } }
+            $line = $request | ConvertTo-Json -Depth 8 -Compress
+            $saved = (Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $line) | ConvertFrom-Json
+            $saved.ok | Should -BeTrue
+            $saved.data.canInsert | Should -BeTrue
+            $saved.data.revision | Should -Be ($bulletin.Revision + 1)
+            $saved.data.rows[1].values.'Subject.Text' | Should -Be 'inserted'
+            $saved.data.rows[2].id | Should -Be $bulletin.Rows[1].Id
+            $script:MojazLibrary.Bulletins[0].Rows.Text | Should -Be @('first', 'inserted', 'anchor', 'last')
+            ((Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $line) | ConvertFrom-Json).error | Should -Be 'bulletin_stale'
+            (Get-Content -LiteralPath (Get-MojazLibraryFile) -Raw | ConvertFrom-Json).Bulletins[0].Rows.Text |
+                Should -Be @('first', 'inserted', 'anchor', 'last')
+        }
+        finally { $script:MojazLibrary = $oldLibrary }
+    }
+
+    It 'inserts a shared ticker headline against the reviewed anchor and draft revision' {
+        Mock Test-Authorized { $UserId -in 4321, 4322 }
+        Mock Get-Setting { Get-BridgeSetting -Config $config -Defaults $script:DefaultSettings -Name $Name }
+        Mock Get-SettingInt { Get-BridgeSettingInt -Config $config -Defaults $script:DefaultSettings -Name $Name -Minimum $Minimum }
+        Mock Get-Setting { $true } -ParameterFilter { $Name -eq 'EnableNewsTickerManagement' }
+        Mock Get-Setting { '|' } -ParameterFilter { $Name -eq 'NewsItemSeparator' }
+        Mock Get-SettingInt { 20 } -ParameterFilter { $Name -eq 'NewsMaxItems' }
+        Mock Get-SettingInt { 100 } -ParameterFilter { $Name -eq 'NewsMaxItemLength' }
+        $oldDraft = $script:NewsTickerDraft
+        $oldPath = $script:newsDraftFile
+        try {
+            $script:newsDraftFile = Join-Path $TestDrive 'insert-ticker.json'
+            $script:NewsTickerDraft = @{ Id = 'insert'; OwnerUserId = 4321; Items = @('first', 'anchor', 'last') }
+            Initialize-NewsTickerWebSharing -Draft $script:NewsTickerDraft
+            $read = '{"op":"ticker.edit","args":{"actor":4322,"action":"status"}}'
+            $draft = ((Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $read) | ConvertFrom-Json).data.draft
+            $request = @{ op = 'ticker.edit'; args = @{
+                    actor = 4322; action = 'insert'; revision = $draft.revision; index = 1; text = 'inserted'
+                } }
+            $send = {
+                $line = $request | ConvertTo-Json -Depth 8 -Compress
+                return (Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $line) | ConvertFrom-Json
+            }
+            $request.args.review = $draft.sharedDraftKey
+            $saved = & $send
+            $saved.ok | Should -BeTrue
+            $draft.canInsert | Should -BeTrue
+            $saved.data.draft.items | Should -Be @('first', 'inserted', 'anchor', 'last')
+            $saved.data.draft.rowKeys[2] | Should -Be $draft.rowKeys[1]
+            (& $send).error | Should -Be 'ticker_stale'
+            $request.args.revision = $saved.data.draft.revision
+            $request.args.Remove('review')
+            (& $send).error | Should -Be 'ticker_stale'
+            $request.args.review = $draft.sharedDraftKey
+            $request.args.index = $saved.data.draft.items.Count
+            (& $send).error | Should -Be 'ticker_invalid'
+            (Get-Content -LiteralPath $script:newsDraftFile -Raw | ConvertFrom-Json).Items |
+                Should -Be @('first', 'inserted', 'anchor', 'last')
+        }
+        finally {
+            $script:NewsTickerDraft = $oldDraft
+            $script:newsDraftFile = $oldPath
+        }
+    }
+
     It 'publishes help for the current actor without passing through Bot source text' {
         Mock Test-Authorized { $UserId -in 7110, 7111, 7112 }
         Mock Test-Admin { $UserId -in 7111, 7112 }
@@ -4073,6 +4182,21 @@ Describe 'Web channel: the pipe' {
             $reply.data.rows[0].values.'Subject.Text' | Should -Be "سطر أول`nسطر ثانٍ"
             $reply.data.rows[0].media | Should -Contain 'mojaz_img'
             $script:MojazLibrary.Bulletins[0].Revision | Should -Be ($bulletin.Revision + 1)
+
+            $anchor = $reply.data.rows[0].id
+            $request.args.action = 'applyInsert'
+            $request.args.beforeRowId = $anchor
+            $request.args.revision = $reply.data.revision
+            $request.args.values['Subject.Text'] = 'inserted with photo'
+            $line = $request | ConvertTo-Json -Depth 6 -Compress
+            $inserted = Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $line | ConvertFrom-Json
+            $inserted.ok | Should -BeTrue
+            $inserted.data.canInsertPhoto | Should -BeTrue
+            $inserted.data.rows[0].values.'Subject.Text' | Should -Be 'inserted with photo'
+            $inserted.data.rows[0].media | Should -Contain 'mojaz_img'
+            $inserted.data.rows[1].id | Should -Be $anchor
+            ((Invoke-WebPipeRequest -PipeName $script:WebChannelPipeName -Line $line) | ConvertFrom-Json).error |
+                Should -Be 'bulletin_stale'
         }
         finally {
             $script:MojazLibrary = $oldLibrary

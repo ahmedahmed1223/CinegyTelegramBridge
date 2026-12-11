@@ -14311,6 +14311,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/integrations/newsroom/v1/bulletins/photo-row/insert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query: {
+                    id: string;
+                    beforeRowId: string;
+                    revision: number;
+                    field: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": components["schemas"]["BulletinPhotoRowUpload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulletinEditor"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Payload Too Large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/integrations/newsroom/v1/bulletins/preview-image": {
         parameters: {
             query?: never;
@@ -15709,6 +15807,10 @@ export interface components {
             canUploadPhoto: boolean;
             /** @default null */
             photoFields: string[] | null;
+            /** @default null */
+            canInsert: boolean | null;
+            /** @default null */
+            canInsertPhoto: boolean | null;
         };
         BulletinEditRequest: {
             action: string;
@@ -16082,6 +16184,8 @@ export interface components {
              * @default null
              */
             collectionTotal: number | null;
+            /** @default null */
+            canInsert: boolean | null;
         };
         CreateAccountRequest: {
             kind: string;
@@ -17787,6 +17891,8 @@ export interface components {
             rowKeys: string[] | null;
             /** @default null */
             canManage: boolean | null;
+            /** @default null */
+            canInsert: boolean | null;
         } | null;
         TickerDraftRequest: {
             action: string;

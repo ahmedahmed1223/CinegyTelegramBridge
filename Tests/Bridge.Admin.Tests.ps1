@@ -2316,14 +2316,16 @@ Describe 'The log can be read one past day at a time' {
     }
 
     It 'refuses a day it cannot honestly answer for' {
+        $today = (Get-Date).Date
+        $yesterday = $today.AddDays(-1)
         $day = [datetime]::MinValue
-        Get-BridgeLogDay -Value '2026-09-07' -Result ([ref]$day) | Should -BeTrue
-        $day | Should -Be ([datetime]'2026-09-07')
+        Get-BridgeLogDay -Value ($yesterday.ToString('yyyy-MM-dd')) -Result ([ref]$day) | Should -BeTrue
+        $day | Should -Be $yesterday
 
         # Tomorrow has nothing in it by definition; so has a day past the
         # walk's limit, but for a reason the reader would have to guess at.
-        Get-BridgeLogDay -Value ((Get-Date).AddDays(1).ToString('yyyy-MM-dd')) -Result ([ref]$day) | Should -BeFalse
-        Get-BridgeLogDay -Value ((Get-Date).AddDays(-400).ToString('yyyy-MM-dd')) -Result ([ref]$day) | Should -BeFalse
+        Get-BridgeLogDay -Value ($today.AddDays(1).ToString('yyyy-MM-dd')) -Result ([ref]$day) | Should -BeFalse
+        Get-BridgeLogDay -Value ($today.AddDays(-400).ToString('yyyy-MM-dd')) -Result ([ref]$day) | Should -BeFalse
         Get-BridgeLogDay -Value 'ليس تاريخًا' -Result ([ref]$day) | Should -BeFalse
         Get-BridgeLogDay -Value '' -Result ([ref]$day) | Should -BeFalse
     }

@@ -196,11 +196,13 @@ public sealed class FakeBridge : IBridgeChannel
         return Reply("""{"review":"review","items":["خبر جديد"],"currentItems":["المسودة"],"duplicates":0,"identical":false,"cancelsSchedule":true}""");
     }
 
+    public long BulletinPhotoActor { get; set; } = WebApp.Operator;
+
     private BridgeReply BulletinPhoto(JsonElement args)
     {
-        if (args.GetProperty("actor").GetInt64() != WebApp.Operator || BulletinPhotoDirectory is null)
+        if (args.GetProperty("actor").GetInt64() != BulletinPhotoActor || BulletinPhotoDirectory is null)
             return new BridgeReply(false, default, "forbidden");
-        if (args.GetProperty("action").GetString() == "prepare")
+        if (args.GetProperty("action").GetString() is "prepare" or "prepareInsert")
             return Reply(JsonSerializer.Serialize(new { directory = BulletinPhotoDirectory, maximumBytes = 10 * 1024 * 1024 }));
         var id = args.GetProperty("upload").GetString();
         using var upload = new FileStream(Path.Combine(BulletinPhotoDirectory, $"web-{id}.image"), FileMode.Open,

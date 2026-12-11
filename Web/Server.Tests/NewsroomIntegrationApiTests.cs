@@ -34,8 +34,10 @@ public sealed class NewsroomIntegrationApiTests
         Assert.DoesNotContain(app.Bridge.Calls, call => call.Op == "content.list");
     }
 
-    [Fact]
-    public async Task ReadsEditorialCollectionsAndSavesUrgentAsConfiguredActor()
+    [Theory]
+    [InlineData("add", null)]
+    [InlineData("insert", "anchor")]
+    public async Task ReadsEditorialCollectionsAndSavesUrgentAsConfiguredActor(string action, string? id)
     {
         using var app = new WebApp();
         using var configured = Configure(app);
@@ -45,12 +47,47 @@ public sealed class NewsroomIntegrationApiTests
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(Root + path)).StatusCode);
 
         var response = await client.PostAsJsonAsync(Root + "/urgent",
-            new { action = "add", revision = 3, actor = WebApp.Owner, row = new { enabled = true, values = new { headline = "خبر" } } });
+            new { action, id, revision = 3, actor = WebApp.Owner, row = new { enabled = true, values = new { headline = "خبر" } } });
         response.EnsureSuccessStatusCode();
         Assert.Equal(new UrgentWriteResult("urgent-one", 4), await response.Content.ReadFromJsonAsync<UrgentWriteResult>());
         var command = Assert.Single(app.Bridge.Calls, call => call.Op == "urgent.write");
         using var args = JsonDocument.Parse(command.Args);
         Assert.Equal(Actor, args.RootElement.GetProperty("actor").GetInt64());
+        Assert.Equal(action, args.RootElement.GetProperty("action").GetString());
+        Assert.Equal(id, args.RootElement.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task PhotoRowInsertionStagesTheImageAndForwardsTheSameAnchorForBothPhases()
+    {
+        using var app = new WebApp();
+        using var configured = Configure(app);
+        using var client = CreateClient(configured);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", Token);
+        var directory = Path.Combine(app.Root, "bulletin-insert-uploads");
+        app.Bridge.BulletinPhotoDirectory = directory;
+        app.Bridge.BulletinPhotoActor = Actor;
+        var bytes = new byte[] { 137, 80, 78, 71 };
+        using var payload = new MultipartFormDataContent();
+        payload.Add(new ByteArrayContent(bytes), "image", "fixture.png");
+        payload.Add(JsonContent.Create(new Dictionary<string, string> { ["Subject.Text"] = "Story" }), "values");
+
+        using var response = await client.PostAsync(Root + "/bulletins/photo-row/insert?id=b_1&beforeRowId=anchor&field=mojaz_img&revision=1", payload);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(bytes, app.Bridge.BulletinPhotoBytes);
+        Assert.Collection(app.Bridge.Calls.Where(call => call.Op == "bulletin.photo"),
+            prepare => CheckPhase(prepare.Args, "prepareInsert"),
+            apply => CheckPhase(apply.Args, "applyInsert"));
+        Assert.Empty(Directory.EnumerateFiles(directory));
+
+        static void CheckPhase(string args, string action)
+        {
+            using var document = JsonDocument.Parse(args);
+            Assert.Equal(action, document.RootElement.GetProperty("action").GetString());
+            Assert.Equal("anchor", document.RootElement.GetProperty("beforeRowId").GetString());
+            Assert.Equal(1, document.RootElement.GetProperty("revision").GetInt32());
+        }
     }
 
     [Theory]
@@ -129,6 +166,8 @@ public sealed class NewsroomIntegrationApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Root + "/bulletins")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Root + "/urgent",
             new { action = "add", revision = 3 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Root + "/urgent",
+            new { action = "insert", id = "anchor", revision = 3 })).StatusCode);
         Assert.DoesNotContain(app.Bridge.Calls, call => call.Op == "urgent.write");
 
         Assert.Equal(HttpStatusCode.NoContent, (await admin.Client.DeleteAsync($"{keysPath}/{issued.Key.Id}")).StatusCode);

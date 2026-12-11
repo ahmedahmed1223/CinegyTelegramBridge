@@ -432,17 +432,31 @@ function Add-MojazBulletinRows {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Library, [Parameter(Mandatory)][string]$BulletinId,
         [Parameter(Mandatory)][hashtable[]]$Rows,
-        [datetimeoffset]$Now = [datetimeoffset]::Now, [long]$UserId = 0)
+        [datetimeoffset]$Now = [datetimeoffset]::Now, [long]$UserId = 0, [string]$BeforeRowId = '')
     $createdRows = [System.Collections.Generic.List[object]]::new()
     foreach ($rowData in $Rows) {
         $built = New-MojazBulletinRowData @rowData
         if (-not $built.Success) { return $built }
         $createdRows.Add($built.Value)
     }
-    return (Update-MojazBulletinIn -Library $Library -BulletinId $BulletinId -Now $Now -UserId $UserId -Change {
-            param($bulletin)
-            $bulletin.Rows = @(@(Get-MojazProperty $bulletin 'Rows' @()) + $createdRows.ToArray())
-        })
+    $result = Update-MojazBulletinIn -Library $Library -BulletinId $BulletinId -Now $Now -UserId $UserId -Change {
+        param($bulletin)
+        $existingRows = @(Get-MojazProperty $bulletin 'Rows' @())
+        if (-not $BeforeRowId) {
+            $bulletin.Rows = @($existingRows + $createdRows.ToArray())
+            return
+        }
+        $ids = [string[]]@($existingRows | ForEach-Object { [string](Get-MojazProperty $_ 'Id') })
+        $position = [Array]::IndexOf($ids, $BeforeRowId)
+        if ($position -lt 0) { return (New-MojazResult $false $null 'row_not_found' 'الصف غير موجود.') }
+        $ordered = [System.Collections.Generic.List[object]]::new([object[]]$existingRows)
+        $ordered.InsertRange($position, $createdRows)
+        $bulletin.Rows = $ordered.ToArray()
+    }
+    if ($result.Success -and $BeforeRowId) {
+        $result | Add-Member -NotePropertyName InsertedRowId -NotePropertyValue $createdRows[0].Id
+    }
+    return $result
 }
 
 function Add-MojazBulletinRow {
@@ -450,10 +464,10 @@ function Add-MojazBulletinRow {
     param([Parameter(Mandatory)]$Library, [Parameter(Mandatory)][string]$BulletinId,
         [string]$Image = '', [string]$Title = '', [string]$Text = '', $Fields, [switch]$AllowImageOnly,
         [ValidateSet('', 'new', 'inherit', 'template')][string]$ImageMode = '',
-        [datetimeoffset]$Now = [datetimeoffset]::Now, [long]$UserId = 0)
+        [datetimeoffset]$Now = [datetimeoffset]::Now, [long]$UserId = 0, [string]$BeforeRowId = '')
     $rowData = @{ Image = $Image; Title = $Title; Text = $Text; ImageMode = $ImageMode; AllowImageOnly = $AllowImageOnly }
     if ($PSBoundParameters.ContainsKey('Fields')) { $rowData.Fields = $Fields }
-    return (Add-MojazBulletinRows -Library $Library -BulletinId $BulletinId -Rows @($rowData) -Now $Now -UserId $UserId)
+    return (Add-MojazBulletinRows -Library $Library -BulletinId $BulletinId -Rows @($rowData) -Now $Now -UserId $UserId -BeforeRowId $BeforeRowId)
 }
 
 function Set-MojazBulletinRow {

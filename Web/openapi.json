@@ -13767,6 +13767,130 @@
         }
       }
     },
+    "/api/integrations/newsroom/v1/bulletins/photo-row/insert": {
+      "post": {
+        "tags": [
+          "Newsroom integration"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "beforeRowId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BulletinPhotoRowUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulletinEditor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/integrations/newsroom/v1/bulletins/preview-image": {
       "get": {
         "tags": [
@@ -16350,6 +16474,16 @@
             },
             "default": null,
             "nullable": true
+          },
+          "canInsert": {
+            "type": "boolean",
+            "default": null,
+            "nullable": true
+          },
+          "canInsertPhoto": {
+            "type": "boolean",
+            "default": null,
+            "nullable": true
           }
         }
       },
@@ -17439,6 +17573,11 @@
           "collectionTotal": {
             "type": "integer",
             "format": "int32",
+            "default": null,
+            "nullable": true
+          },
+          "canInsert": {
+            "type": "boolean",
             "default": null,
             "nullable": true
           }
@@ -23149,6 +23288,11 @@
             "nullable": true
           },
           "canManage": {
+            "type": "boolean",
+            "default": null,
+            "nullable": true
+          },
+          "canInsert": {
             "type": "boolean",
             "default": null,
             "nullable": true

@@ -43,14 +43,14 @@ Paths are relative to the base path above. [OpenAPI](openapi.json) specifies the
 | Method and path | Actions or result |
 |---|---|
 | GET `/urgent` | Paginated list, template `fields` and board `revision`. Optional `page` and `search`. |
-| POST `/urgent` | `add`, `update`, `remove`, `up`, `down`, `timing`. Returns the affected `id` and saved `revision`. |
+| POST `/urgent` | `add`, `insert`, `update`, `remove`, `up`, `down`, `timing`. Returns the affected `id` and saved `revision`. |
 | GET, POST `/urgent/manual` | GET reads manual state. POST accepts `options`, `preview`, `show`, `hide`, `rehearse-preview`, `rehearse`. |
 | GET, POST `/urgent/playback` | GET reads the run. POST accepts `preview`, `preview-selected`, `start`, `start-selected`, `pause`, `resume`, `skip`, `stop`. |
 | GET, POST `/urgent/timing` | Read or save board timing defaults, using the returned revision and bounds. |
 | POST `/urgent/layers/{layer}/exit-timer` | `inspectExit`, `previewExit`, `applyExit`. Use the layer from the confirmed manual urgent. |
 | GET `/bulletins`, `/bulletins/designs` | List bulletins or available designs. The list accepts `page` and `search`. |
 | GET `/bulletins/{id}/editor` | Read the bulletin, including editable fields, rows and revision. Optional `page`. |
-| POST `/bulletins/editor` | `create`, `copy`, `rename`, `design`, `timing`, `add`, `update`, `remove`, `up`, `down`, `skip`. |
+| POST `/bulletins/editor` | `create`, `copy`, `rename`, `design`, `timing`, `add`, `insert`, `update`, `remove`, `up`, `down`, `skip`. |
 | GET `/bulletins/{id}/playback`, POST `/bulletins/playback` | Read playout state or send `review`, `start`, `stop`. |
 | GET `/bulletins/{id}/schedule`, POST `/bulletins/schedule` | List, add or cancel scheduled runs. |
 | POST `/bulletins/after-urgent/review`, `/bulletins/after-urgent/confirm` | Queue the reviewed bulletin after the current urgent. |
@@ -63,6 +63,17 @@ Paths are relative to the base path above. [OpenAPI](openapi.json) specifies the
 | GET, POST `/ticker/sets`, `/ticker/backups` | Manage saved sets and preview or restore backups. |
 | POST `/ticker/txt`, `/ticker/sheet` | Review and apply TXT imports or the configured newsroom sheet. |
 | GET `/reports/bulletins`, `/reports/ticker` and each `/export` | Read and export editorial reports within the account's scope. |
+
+### Insert before a row
+
+These operations require the section's edit scope. Fetch fresh editor state before choosing an anchor. Enable insertion when the server advertises the relevant capability and the actor has edit access. Each successful operation saves the new row at that position in one edit. If the revision has changed, reload and confirm the intended position again.
+
+| Capability | Request |
+|---|---|
+| GET `/urgent` returns `canInsert: true` | POST `/urgent` with `action: "insert"`, the existing anchor `id`, `revision`, and the same `row` as for `add`. The response `id` belongs to the new row. |
+| GET `/bulletins/{id}/editor` returns `canInsert: true` | POST `/bulletins/editor` with `action: "insert"`, bulletin `id`, anchor `rowId`, `revision`, and the same fields as for `add`. The returned editor page contains the new row. |
+| The bulletin editor returns `canInsertPhoto: true` | POST `/bulletins/photo-row/insert` with query parameters `id`, `beforeRowId`, `revision` and `field`, and the same multipart `image` and `values` as `/bulletins/photo-row`. |
+| GET `/ticker` returns `draft.canInsert: true` | POST `/ticker` with `action: "insert"`, `revision`, `text` and the zero-based `index` of an existing draft headline. When the draft is shared, pass `draft.sharedDraftKey` as `review`. Scheduled shared drafts remain read-only for contributors. |
 
 ### Broadcast admission
 

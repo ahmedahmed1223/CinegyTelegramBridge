@@ -31,6 +31,7 @@ function Get-WhatsNewSectionsEn {
         in an English note.
     #>
     return @(
+                @{ Version = '9.1.32'; Items = @('In connected newsrooms, insert an urgent, bulletin row with or without a photo, or ticker headline before an existing row.') },
                 @{ Version = '9.1.31'; Items = @('Schedule the exit of the current urgent even when Cinegy reports a different ID for the same verified scene.') },
                 @{ Version = '9.1.30'; Items = @('Change the permissions of an existing API key from Accounts.') },
                 @{ Version = '9.1.29'; Items = @('Connected newsroom apps can capture the broadcast output, correct or remove an urgent on air, and send commands under a linked operator account.') },
@@ -429,6 +430,7 @@ function Get-WhatsNewSections {
     #>
     if ((Get-BridgeLanguage) -eq 'en') { return @(Get-WhatsNewSectionsEn) }
     return @(
+                @{ Version = '9.1.32'; Items = @('أدرج من غرفة الأخبار المتصلة عاجلًا أو صف موجز مع صورة أو دونها أو عنوان شريط قبل صف موجود.') },
                 @{ Version = '9.1.31'; Items = @('اضبط مؤقّت خروج العاجل المعروض حتى عندما يعطيه Cinegy معرّفًا مختلفًا للمشهد نفسه.') },
                 @{ Version = '9.1.30'; Items = @('عدّل صلاحيات المفتاح الحالي من «الحسابات ← مفاتيح API ← تعديل الصلاحيات». يبدأ تطبيقها عند الطلب التالي.') },
                 @{ Version = '9.1.29'; Items = @('يمكن للبرامج المتصلة أخذ لقطة من خرج البث وتصحيح العاجل المعروض أو إنهاؤه. ويمكن ربط محرّري البرنامج بحسابات مشغّلين وصلاحيات فردية.') },

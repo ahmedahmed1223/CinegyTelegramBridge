@@ -74,6 +74,7 @@ function renderBulletinEditor(options: Partial<Schemas['BulletinEditor']> = {}) 
     ],
     rows: [], page: 0, pageCount: 1, total: 0, timing: null,
     imageField: 'mojaz_img', imageChoices: [], canUploadPhoto: true, photoFields: ['mojaz_img'],
+    canInsert: true, canInsertPhoto: true,
     ...options,
   }
   const saved = { ...bulletin, revision: 8 }

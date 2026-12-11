@@ -136,7 +136,7 @@ public sealed record UrgentManualPreview(string Review, int Layer, Dictionary<st
 public sealed record UrgentManualLive(string ItemId, int Layer, string Review);
 public sealed record UrgentManualResponse(UrgentManualPreview? Preview = null, UrgentManualLive? Live = null, int[]? Durations = null,
     bool AutoHideFailed = false, bool CanRehearse = false, bool RehearsalStarted = false, bool? SceneConfirmed = null, string? NoticeId = null,
-    string? NoticeHeadline = null);
+    string? NoticeHeadline = null, string? NoticeOperatorDisplayName = null);
 public sealed record UrgentTimingRequest(string Action, string? Revision = null, string? Field = null, int? Number = null, string? Option = null);
 public sealed record UrgentTimingBounds(int Minimum, int Maximum);
 public sealed record UrgentTimingState(string Revision, int IntervalSeconds, int Repeats, int TotalSeconds, int ExitGapSeconds,
@@ -436,7 +436,7 @@ public sealed record ShiftHistoryPage(ShiftHistoryItem[] Items, int Page, int Pa
     string StationTimeZone, ShiftHistoryOption[] Targets, ShiftHistoryOperatorOption[] Operators, ShiftHistoryEventOption[] Kinds,
     int HiddenTargets, int HiddenOperators);
 public sealed record ShiftHistoryExport(string Csv, int Count, bool Truncated);
-public sealed record AirNoticeEvent(string Id, string Action, string Key, int Layer, long At);
+public sealed record AirNoticeEvent(string Id, string Action, string Key, int Layer, long At, string? OperatorDisplayName = null);
 public sealed record PersonalAirNotice(bool TelegramAvailable, bool? Muted, AirNoticeEvent[]? Events = null);
 public sealed record PersonalAirNoticeChange(bool? Muted, bool? ExpectedMuted);
 public sealed record TemplateAirNoticeRule(string Key, string Scope, bool CanChange);

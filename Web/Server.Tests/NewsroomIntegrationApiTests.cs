@@ -106,6 +106,8 @@ public sealed class NewsroomIntegrationApiTests
         Assert.DoesNotContain(app.Bridge.Calls, call => call.Op == "bulletin.playback");
 
         if (!allowAir) return;
+        client.DefaultRequestHeaders.Add("X-Newsroom-Operator-Name",
+            Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(" سلمى\nحمد ")));
         var deadline = DateTimeOffset.UtcNow.AddSeconds(10).ToUnixTimeMilliseconds();
         client.DefaultRequestHeaders.Add("X-Command-Expires-At", deadline.ToString(CultureInfo.InvariantCulture));
         var response = await client.PostAsJsonAsync(url, body);
@@ -113,6 +115,13 @@ public sealed class NewsroomIntegrationApiTests
         var command = Assert.Single(app.Bridge.Calls, call => call.Op == "bulletin.playback");
         using var args = JsonDocument.Parse(command.Args);
         Assert.Equal(deadline, args.RootElement.GetProperty("integrationExpiresAt").GetInt64());
+        Assert.Equal("سلمى حمد", args.RootElement.GetProperty("integrationOperatorName").GetString());
+
+        client.DefaultRequestHeaders.Remove("X-Newsroom-Operator-Name");
+        client.DefaultRequestHeaders.Add("X-Newsroom-Operator-Name", "not+a+base64url+name");
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, body)).StatusCode);
+        using var invalidArgs = JsonDocument.Parse(app.Bridge.Calls.Last().Args);
+        Assert.False(invalidArgs.RootElement.TryGetProperty("integrationOperatorName", out _));
     }
 
     [Fact]

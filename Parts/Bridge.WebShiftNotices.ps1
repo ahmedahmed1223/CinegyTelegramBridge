@@ -1,12 +1,23 @@
 $script:WebAirEvents = [Collections.Generic.Queue[object]]::new()
 
+function Get-WebIntegrationOperatorName {
+    param([long]$Actor)
+    $requestAttribution = Get-Variable -Name 'webIntegrationAttribution' -ValueOnly -ErrorAction Ignore
+    if ($requestAttribution -and $requestAttribution.Actor -eq $Actor -and $requestAttribution.DisplayName) {
+        return $requestAttribution.DisplayName
+    }
+    return ''
+}
+
 function Add-WebAirEvent {
-    param([string]$Id, [string]$Action, [string]$Key, [int]$Layer)
+    param([string]$Id, [string]$Action, [string]$Key, [int]$Layer, [string]$OperatorDisplayName = '')
     if (-not $script:WebChannel -or -not $Key -or $Layer -le 0) { return }
     $scope = Get-TemplateNotifyScope -Key $Key
     if ($scope -notin 'all','admins') { return }
     while ($script:WebAirEvents.Count -ge 64) { $script:WebAirEvents.Dequeue() | Out-Null }
-    $script:WebAirEvents.Enqueue(@{ id=$Id; action=$Action; key=$Key; layer=$Layer; at=[datetimeoffset]::UtcNow.ToUnixTimeMilliseconds(); scope=$scope })
+    $entry = @{ id=$Id; action=$Action; key=$Key; layer=$Layer; at=[datetimeoffset]::UtcNow.ToUnixTimeMilliseconds(); scope=$scope }
+    if ($OperatorDisplayName) { $entry.operatorDisplayName = $OperatorDisplayName }
+    $script:WebAirEvents.Enqueue($entry)
 }
 
 function Get-WebPersonalAirNotice {
@@ -22,7 +33,9 @@ function Get-WebPersonalAirNotice {
             $scope = Get-TemplateNotifyScope -Key $entry.key
             if ($scope -notin 'all','admins' -or (-not $admin -and 'admins' -in $entry.scope,$scope)) { continue }
             if ((Test-TemplateAccess -Key $entry.key -Layer $entry.layer -ChatId $Actor -UserId $Actor).Allowed) {
-                @{ id=$entry.id; action=$entry.action; key=$entry.key; layer=$entry.layer; at=$entry.at }
+                $noticeEvent = @{ id=$entry.id; action=$entry.action; key=$entry.key; layer=$entry.layer; at=$entry.at }
+                if ($entry.ContainsKey('operatorDisplayName')) { $noticeEvent.operatorDisplayName = $entry.operatorDisplayName }
+                $noticeEvent
             }
         }
     })

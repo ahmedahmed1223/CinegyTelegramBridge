@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.33
+
+Graphics notices can show the display name of the authenticated Madar operator on existing deliveries. Each notice still follows the template's audience and mute settings. See the [integration guide](Web/NewsroomIntegration.md).
+
 ## Version 9.1.32
 
 Connected newsrooms can insert an urgent, bulletin row with or without a photo, or ticker headline before an existing row. The editor saves the chosen position in one revision-checked operation. See the [integration guide](Web/NewsroomIntegration.md).

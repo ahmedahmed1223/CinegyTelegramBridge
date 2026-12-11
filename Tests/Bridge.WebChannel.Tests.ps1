@@ -2,6 +2,32 @@
 . (Join-Path $PSScriptRoot 'Bridge.TestContext.ps1')
 
 Describe 'Browser air events' {
+    It 'carries the authenticated integration name only on events from that command and actor' {
+        $previousChannel = $script:WebChannel
+        $script:WebChannel = @{}
+        try {
+            Mock Get-TemplateNotifyScope { 'all' }
+            Mock Test-TemplateAccess { @{ Allowed = $true } }
+            Mock Get-TemplateNoticeAudience { @(32) }
+            Mock Test-AirNoticeDue { $true }
+            Mock Send-AirNoticeOrHold { $true }
+            Mock Update-UrgentHomeScreens { }
+            Mock Invoke-WebUrgentManual {
+                Write-AirOperationResult -OperationId 'madar-action' -Action SHOW -Result success -DurationMs 1 -UserId 31 -ChatId 31 -Layer 7 -Target Urgent
+                Write-AirOperationResult -OperationId 'other-actor' -Action HIDE -Result success -DurationMs 1 -UserId 33 -ChatId 33 -Layer 7 -Target Urgent
+                Send-TemplateAirNotice -Key Urgent -Layer 7 -ActorChatId 31 -ActorName 'bridge-account' | Out-Null
+                @{ ok = $true }
+            }
+            $request = @{ op = 'urgent.manual'; args = @{ actor = 31L; action = 'show'; integrationExpiresAt = [datetimeoffset]::UtcNow.AddSeconds(10).ToUnixTimeMilliseconds(); integrationOperatorName = 'سلمى <حمد>' } }
+            (Invoke-WebChannelOperation -Request $request).ok | Should -BeTrue
+            Write-AirOperationResult -OperationId 'next-action' -Action HIDE -Result success -DurationMs 1 -UserId 31 -ChatId 31 -Layer 7 -Target Urgent
+            $events = (Get-WebPersonalAirNotice -Actor 32).events
+            $events[0].operatorDisplayName | Should -Be 'سلمى <حمد>'
+            $events[1].ContainsKey('operatorDisplayName') | Should -BeFalse
+            $events[2].ContainsKey('operatorDisplayName') | Should -BeFalse
+            Should -Invoke Send-AirNoticeOrHold -Times 1 -Exactly -ParameterFilter { $Text -like '*سلمى &lt;حمد&gt;*' }
+        } finally { $script:WebAirEvents.Clear(); $script:WebChannel = $previousChannel }
+    }
     It 'shares only registered non-sensitive text from the same template and layer' {
         $template = @{ Key='text-sync'; Path='test.scene'; Layer=5; FieldTypes=@{ title='Text'; photo='Image'; hidden='String' } }
         $script:LastWebTemplateText['text-sync'] = @{ Path='test.scene'; Layer=5; Values=@{ title='نص من البوت'; hidden='private'; photo='local'; other='unregistered' } }

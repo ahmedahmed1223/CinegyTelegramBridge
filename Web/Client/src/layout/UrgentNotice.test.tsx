@@ -19,12 +19,15 @@ afterEach(() => {
 it('shows successive air operations once across reloads', async () => {
   sessionStorage.clear()
   vi.mocked(api.GET).mockResolvedValue({ data: { events: [
-    { id: 'one', action: 'SHOW', key: 'Urgent', layer: 7, at: 1 },
+    { id: 'one', action: 'SHOW', key: 'Urgent', layer: 7, at: 1, operatorDisplayName: 'سلمى حمد' },
     { id: 'two', action: 'EXIT', key: 'Banner', layer: 2, at: 2 },
   ] }, response: new Response() })
   const view = () => render(<QueryClientProvider client={new QueryClient()}><AirNotices actor={123} /></QueryClientProvider>)
   const first = view()
   await waitFor(() => expect(notifications.show).toHaveBeenCalledTimes(2))
+  const firstNotice = vi.mocked(notifications.show).mock.calls[0][0]
+  const firstMessage = render(<MantineProvider>{firstNotice.message}</MantineProvider>)
+  expect(firstMessage.getByText('سلمى حمد')).toBeVisible()
   first.unmount()
   view()
   await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2))
@@ -33,7 +36,7 @@ it('shows successive air operations once across reloads', async () => {
 
 it('notifies once for an actor-approved confirmed event and ignores a marker without their notice', async () => {
   vi.mocked(api.GET)
-    .mockResolvedValueOnce({ data: { noticeId: 'first', noticeHeadline: 'عنوان العاجل المؤكد' }, response: new Response() })
+    .mockResolvedValueOnce({ data: { noticeId: 'first', noticeHeadline: 'عنوان العاجل المؤكد', noticeOperatorDisplayName: 'سلمى حمد' }, response: new Response() })
     .mockResolvedValueOnce({ data: { noticeId: '' }, response: new Response() })
   const client = new QueryClient()
   const view = (noticeId: string | null) => <MantineProvider><QueryClientProvider client={client}><MemoryRouter>
@@ -45,6 +48,7 @@ it('notifies once for an actor-approved confirmed event and ignores a marker wit
   const shown = vi.mocked(notifications.show).mock.calls[0][0]
   const message = render(<MantineProvider>{shown.message}</MantineProvider>)
   expect(message.getByText('عنوان العاجل المؤكد')).toBeVisible()
+  expect(message.getByText('سلمى حمد')).toBeVisible()
   component.rerender(view(null))
   component.rerender(view('first'))
   component.rerender(view('second'))

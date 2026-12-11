@@ -17,7 +17,7 @@ export function UrgentNotice({ actor, noticeId }: { actor?: number | null; notic
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET('/api/content/urgent/manual', { signal })
       if (!data) throw new Error(errorCode(error, response))
-      return { id: data.noticeId ?? '', headline: data.noticeHeadline }
+      return { id: data.noticeId ?? '', headline: data.noticeHeadline, operatorDisplayName: data.noticeOperatorDisplayName }
     },
   })
 
@@ -34,6 +34,7 @@ export function UrgentNotice({ actor, noticeId }: { actor?: number | null; notic
       color: 'red',
       message: <Stack gap={4}>
         <Text size="sm" dir="auto">{notice.data.headline || 'أكّد Cinegy عرض العاجل.'}</Text>
+        {notice.data.operatorDisplayName && <Text size="xs">نفّذ الإجراء <bdi>{notice.data.operatorDisplayName}</bdi></Text>}
         <Anchor href="/newsroom?section=urgent" size="sm">افتح العواجل</Anchor>
       </Stack>,
     })

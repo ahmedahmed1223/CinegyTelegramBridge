@@ -1,3 +1,4 @@
+import { Stack, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
@@ -42,7 +43,10 @@ export function AirNotices({ actor, noticeId }: { actor: number; noticeId?: stri
       changed = true
       notifications.show({ id: `air-${actor}-${event.id}`, color: urgent ? 'red' : 'blue',
         title: urgent && event.action === 'SHOW' ? 'قُبل عرض عاجل على الهواء' : titles[event.action],
-        message: `${event.key} · الطبقة ${event.layer}`, autoClose: urgent ? 12000 : 7000 })
+        message: <Stack gap={4}>
+          <Text size="sm"><bdi>{event.key}</bdi> · الطبقة {event.layer}</Text>
+          {event.operatorDisplayName && <Text size="xs">نفّذ الإجراء <bdi>{event.operatorDisplayName}</bdi></Text>}
+        </Stack>, autoClose: urgent ? 12000 : 7000 })
       if (urgent) void client.invalidateQueries({ queryKey: manualKey, exact: true })
     }
     if (changed) {

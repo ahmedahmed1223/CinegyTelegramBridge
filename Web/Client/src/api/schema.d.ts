@@ -15504,6 +15504,8 @@ export interface components {
             layer: number;
             /** Format: int64 */
             at: number;
+            /** @default null */
+            operatorDisplayName: string | null;
         };
         AirRerunCommand: {
             kind: string;
@@ -18122,6 +18124,8 @@ export interface components {
             noticeId: string | null;
             /** @default null */
             noticeHeadline: string | null;
+            /** @default null */
+            noticeOperatorDisplayName: string | null;
         };
         UrgentPlaybackRequest: {
             action: string;

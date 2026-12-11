@@ -15464,6 +15464,11 @@
           "at": {
             "type": "integer",
             "format": "int64"
+          },
+          "operatorDisplayName": {
+            "type": "string",
+            "default": null,
+            "nullable": true
           }
         }
       },
@@ -23991,6 +23996,11 @@
             "nullable": true
           },
           "noticeHeadline": {
+            "type": "string",
+            "default": null,
+            "nullable": true
+          },
+          "noticeOperatorDisplayName": {
             "type": "string",
             "default": null,
             "nullable": true

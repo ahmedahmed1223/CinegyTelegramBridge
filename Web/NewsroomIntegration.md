@@ -123,6 +123,8 @@ In **Accounts → API keys → Edit permissions**, update the permissions for ur
 
 Administrators can also use `PUT /api/accounts/newsroom-keys/{id}/permissions` with the normal web session and CSRF header. Send a complete `NewsroomKeyPermissions` object. Linked user permissions remain bounded by the key scope.
 
+`X-Newsroom-Operator-Name` is an optional unpadded base64url-encoded UTF-8 display name, at most 100 UTF-16 code units after trimming. Derive it server-side from the current authenticated user. The bridge honors it only for admitted air commands, and uses it for operator attribution in existing graphics notices. It has no effect on the linked subject, key scopes, or command review. Missing or invalid values preserve the existing notice format.
+
 ## Per-user identity for Madar, intranet and other connected newsrooms
 
 Each connected backend authenticates its own users. A station administrator links a stable user ID from that backend to a dedicated web-only account with the operator role. Make a separate managed key for each backend. Save the key on that backend and take the subject from its authenticated session for every request. Send it as `X-Newsroom-Subject`. Ignore subject and role values submitted by browsers.

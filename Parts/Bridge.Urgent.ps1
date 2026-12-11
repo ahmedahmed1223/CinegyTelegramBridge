@@ -1195,7 +1195,9 @@ function Publish-UrgentWebNotice {
     }
     $script:UrgentWebNotice = @{
         Id = [guid]::NewGuid().ToString('N'); Key = $Key; Layer = $Layer
-        Headline = $headline; UserId = $UserId; FromWeb = $FromWeb.IsPresent; ExpiresAt = [datetimeoffset]::UtcNow.AddMinutes(1) }
+        Headline = $headline; UserId = $UserId; FromWeb = $FromWeb.IsPresent
+        OperatorDisplayName = Get-WebIntegrationOperatorName -Actor $UserId
+        ExpiresAt = [datetimeoffset]::UtcNow.AddMinutes(1) }
     Publish-WebChannelState -Force
 }
 

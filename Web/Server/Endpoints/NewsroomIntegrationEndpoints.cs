@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.WebUtilities;
 using System.Text.Json.Nodes;
 using CinegyBridge.Web.Auth;
 using CinegyBridge.Web.Bridge;
@@ -135,8 +138,23 @@ public static partial class ContentEndpoints
             return ValueTask.FromResult<object?>(ApiErrors.Of(400, "integration_expiry_invalid"));
 
         var index = request.Arguments.IndexOf(request.Arguments.First(value => value is IBridgeChannel));
-        request.Arguments[index] = new ExpiringIntegrationChannel((IBridgeChannel)request.Arguments[index]!, expires);
+        var operatorName = ReadOperatorDisplayName(http.Request.Headers["X-Newsroom-Operator-Name"].ToString());
+        request.Arguments[index] = new ExpiringIntegrationChannel((IBridgeChannel)request.Arguments[index]!, expires, operatorName);
         return next(request);
+    }
+
+    private static string? ReadOperatorDisplayName(string encoded)
+    {
+        if (encoded.Length is 0 or > 540 ||
+            !encoded.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return null;
+        try
+        {
+            var decoded = new UTF8Encoding(false, true).GetString(WebEncoders.Base64UrlDecode(encoded));
+            var name = Regex.Replace(decoded, @"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+", " ").Trim();
+            return name.Length is > 0 and <= 100 ? name : null;
+        }
+        catch (FormatException) { return null; }
+        catch (DecoderFallbackException) { return null; }
     }
 
     private static bool ManagedKeyAllows(HttpContext http, IntegrationAccess required)
@@ -191,12 +209,13 @@ public static partial class ContentEndpoints
     private sealed class IntegrationCapture;
     private enum IntegrationAccess { Unknown, Read, Edit, Air }
 
-    private sealed class ExpiringIntegrationChannel(IBridgeChannel channel, long expires) : IBridgeChannel
+    private sealed class ExpiringIntegrationChannel(IBridgeChannel channel, long expires, string? operatorName) : IBridgeChannel
     {
         public Task<BridgeReply> SendAsync(string op, object? args, CancellationToken cancellationToken)
         {
             var arguments = JsonSerializer.SerializeToNode(args, JsonDefaults.Options)!.AsObject();
             arguments["integrationExpiresAt"] = JsonValue.Create(expires);
+            if (operatorName is not null) arguments["integrationOperatorName"] = JsonValue.Create(operatorName);
             return channel.SendAsync(op, arguments, cancellationToken);
         }
     }

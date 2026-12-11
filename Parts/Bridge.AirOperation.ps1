@@ -112,7 +112,8 @@ function Write-AirOperationResult {
     Write-AuditRecord -OperationId $OperationId -EventName air_control -Result $Result -UserId $UserId -UserName $cleanUserName -ChatId $ChatId -Action $Action -Layer $Layer -Target $Target -DurationMs $DurationMs -Message $ErrorText -Values $Values
     Write-BridgeLog $message $level
     if ($Result -eq 'success' -and $Action -in 'SHOW','HIDE','EXIT') {
-        Add-WebAirEvent -Id $OperationId -Action $Action -Key $Target -Layer $Layer
+        Add-WebAirEvent -Id $OperationId -Action $Action -Key $Target -Layer $Layer `
+            -OperatorDisplayName (Get-WebIntegrationOperatorName -Actor $UserId)
     }
 }
 
@@ -219,7 +220,9 @@ function Send-TemplateAirNotice {
     else {
         $lines.Add($(if ($AutoHideSeconds -gt 0) { (T 'air.autoHideAfter' $(Format-DurationSeconds -Seconds $AutoHideSeconds)) } else { (T 'air.staysUntilHidden') }))
     }
-    if ($ActorName) { $lines.Add("👤 $(ConvertTo-TelegramHtmlText $ActorName)") }
+    $integrationName = Get-WebIntegrationOperatorName -Actor $ActorChatId
+    if ($integrationName) { $lines.Add("👤 $(ConvertTo-TelegramHtmlText $integrationName)") }
+    elseif ($ActorName) { $lines.Add("👤 $(ConvertTo-TelegramHtmlText $ActorName)") }
     $text = $lines -join "`n"
     $markup = Get-AirNoticeMuteKeyboard
     # $delivered, not $sent: a mock in a test can resolve a bare name up the

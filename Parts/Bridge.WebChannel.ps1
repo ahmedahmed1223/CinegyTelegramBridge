@@ -367,6 +367,12 @@ function Invoke-WebChannelOperation {
     if ($null -ne $integrationExpiry -and [datetimeoffset]::UtcNow.ToUnixTimeMilliseconds() -ge [long]$integrationExpiry) {
         return @{ ok = $false; error = 'integration_expired' }
     }
+    # Scope the label to this request and its authorized actor. Delayed jobs
+    # and subsequent commands cannot inherit it.
+    $attribution = if ($null -ne $integrationExpiry) {
+        @{ Actor = [long](Get-JsonProp $arguments 'actor'); DisplayName = [string](Get-JsonProp $arguments 'integrationOperatorName') }
+    }
+    Set-Variable -Name 'webIntegrationAttribution' -Scope Local -Value $attribution
     switch ($op) {
         'ping' { return @{ ok = $true; data = @{ version = $script:BridgeVersion } } }
         'login.register' { return Register-WebLoginRequest -Arguments $arguments }
@@ -4035,6 +4041,7 @@ function Invoke-WebUrgentManual {
         return @{ ok = $true; data = @{
                 live = Get-WebUrgentManualLive -Actor $actor; noticeId = $noticeId
                 noticeHeadline = $(if ($noticeId) { [string](Get-JsonProp $script:UrgentWebNotice 'Headline') })
+                noticeOperatorDisplayName = $(if ($noticeId) { Get-JsonProp $script:UrgentWebNotice 'OperatorDisplayName' })
             } }
     }
     if (-not (Test-MaintenanceControl -ChatId $actor -UserId $actor)) { return @{ ok = $false; error = 'forbidden' } }

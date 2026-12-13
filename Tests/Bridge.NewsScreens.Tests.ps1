@@ -483,6 +483,67 @@ Describe 'News lock hand-over' {
     }
     AfterAll { $script:NewsTickerDraft = $null; $script:NewsLockRequest = $null; $script:NewsLockGrant = $null }
 
+    It 'offers a Telegram requester a preserved draft from a web-only owner after the deadline' {
+        Mock Save-NewsTickerDraft { $true }
+        $owner = [long]9000000000000010
+        Mock Get-SettingInt { 100 } -ParameterFilter { $Name -in 'NewsMaxItemLength', 'NewsMaxItems' }
+        $script:NewsTickerDraft = @{ Id = 'web-draft'; OwnerUserId = $owner; OwnerChatId = $owner; Items = @('أ', 'ب'); PublishAt = [datetimeoffset]::Now.AddHours(2).ToString('o') }
+        $buttons = (Get-NewsTickerManagementKeyboard -ChatId 21 -UserId 21).inline_keyboard | ForEach-Object { $_ }
+        $buttons.callback_data | Should -Contain 'news:lockrequest'
+        Request-NewsLockRelease -ChatId 21 -UserId 21 | Should -BeTrue
+        $script:NewsLockRequest.PreserveDraft | Should -BeTrue
+        $requestId = $script:NewsLockRequest.Id
+        (Get-WebTickerEditorState -Actor $owner).lock.response | Should -Be $requestId
+        Request-NewsLockRelease -ChatId 21 -UserId 21 | Should -BeFalse
+        $script:NewsLockRequest.Id | Should -Be $requestId
+        $script:NewsTickerDraft.OwnerUserId | Should -Be $owner
+        Should -Invoke Send-TelegramMessage -Times 0 -Exactly -ParameterFilter { $ChatId -eq 9000000000000010 }
+        $script:NewsLockRequest.RequestedAt = (Get-Date).AddMinutes(-6)
+        Update-NewsLockRequest
+        (Start-NewsTickerDraft -ChatId 22 -UserId 22).Success | Should -BeFalse
+        $taken = Start-NewsTickerDraft -ChatId 21 -UserId 21
+        $taken.Success | Should -BeTrue
+        $taken.Draft.Items | Should -Be @('أ', 'ب')
+        Get-NewsPublishAt -Draft $taken.Draft | Should -BeNullOrEmpty
+        Should -Invoke Remove-NewsTickerDraft -Times 0 -Exactly
+    }
+
+    It 'lets the web-only owner deny a Telegram requester without releasing the private draft' {
+        $owner = [long]9000000000000010
+        Mock Get-SettingInt { 100 } -ParameterFilter { $Name -in 'NewsMaxItemLength', 'NewsMaxItems' }
+        $script:NewsTickerDraft = @{ Id = 'preserved'; OwnerUserId = $owner; OwnerChatId = $owner; Items = @('نص محفوظ') }
+        Request-NewsLockRelease -ChatId 21 -UserId 21 | Should -BeTrue
+        $reply = @{ action = 'deny_lock'; review = $script:NewsLockRequest.Id }
+        (Invoke-WebTickerLock -Actor $owner -Arguments $reply -PausedPage 1).ok | Should -BeTrue
+        $script:NewsLockRequest | Should -BeNullOrEmpty
+        $script:NewsTickerDraft.OwnerUserId | Should -Be $owner
+        $script:NewsTickerDraft.Items | Should -Be @('نص محفوظ')
+    }
+
+    It 'lets a web-only owner approve the exact Telegram requester and hands over the existing items' {
+        Mock Save-NewsTickerDraft { $true }
+        Mock Get-SettingInt { 100 } -ParameterFilter { $Name -in 'NewsMaxItemLength', 'NewsMaxItems' }
+        $owner = [long]9000000000000010
+        $script:NewsTickerDraft = @{ Id = 'bot-request'; OwnerUserId = $owner; OwnerChatId = $owner; Items = @('خبر محفوظ') }
+        Request-NewsLockRelease -ChatId 21 -UserId 21 | Should -BeTrue
+        $reply = @{ action = 'approve_lock'; review = $script:NewsLockRequest.Id }
+        (Invoke-WebTickerLock -Actor 22 -Arguments $reply -PausedPage 1).ok | Should -BeFalse
+        (Invoke-WebTickerLock -Actor $owner -Arguments $reply -PausedPage 1).ok | Should -BeTrue
+        (Start-NewsTickerDraft -ChatId 21 -UserId 21).Draft.Items | Should -Be @('خبر محفوظ')
+        $script:NewsLockRequest | Should -BeNullOrEmpty
+        Should -Invoke Send-TelegramMessage -ParameterFilter { $ChatId -eq 21 -and $ReplyMarkup.inline_keyboard[0][0].callback_data -eq 'news:start' } -Times 1 -Exactly
+    }
+
+    It 'does not promise a Telegram requester a transfer if the request cannot be saved' {
+        Mock Save-NewsLockRequest { $false }
+        $owner = [long]9000000000000010
+        $script:NewsTickerDraft = @{ Id = 'unsaved'; OwnerUserId = $owner; OwnerChatId = $owner; Items = @('خبر محفوظ') }
+        Request-NewsLockRelease -ChatId 21 -UserId 21 | Should -BeFalse
+        $script:NewsLockRequest | Should -BeNullOrEmpty
+        $script:NewsTickerDraft.OwnerUserId | Should -Be $owner
+        Should -Invoke Send-TelegramMessage -Times 1 -Exactly -ParameterFilter { $ChatId -eq 21 -and $Text -match 'تعذّر حفظ' }
+    }
+
     It 'asks the owner rather than taking the draft outright' {
         Request-NewsLockRelease -ChatId 21 -UserId 21 | Should -BeTrue
         $script:NewsTickerDraft | Should -Not -BeNullOrEmpty

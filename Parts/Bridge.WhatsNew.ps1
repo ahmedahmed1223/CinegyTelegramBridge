@@ -31,6 +31,7 @@ function Get-WhatsNewSectionsEn {
         in an English note.
     #>
     return @(
+                @{ Version = '9.1.34'; Items = @('In the ticker menu, request the lock from a Madar or web editor. Take over the existing headlines after approval or timeout. Handover cancels any scheduled publication.') },
                 @{ Version = '9.1.33'; Items = @('Graphics notices can show the name of the operator who sent the command from Madar.') },
                 @{ Version = '9.1.32'; Items = @('In connected newsrooms, insert an urgent, bulletin row with or without a photo, or ticker headline before an existing row.') },
                 @{ Version = '9.1.31'; Items = @('Schedule the exit of the current urgent even when Cinegy reports a different ID for the same verified scene.') },
@@ -431,6 +432,7 @@ function Get-WhatsNewSections {
     #>
     if ((Get-BridgeLanguage) -eq 'en') { return @(Get-WhatsNewSectionsEn) }
     return @(
+                @{ Version = '9.1.34'; Items = @('اطلب فكّ القفل من إدارة الشريط إذا كانت المسودة مع محرّر الويب أو مدار. تسلّم الأخبار نفسها بعد الموافقة أو انتهاء المهلة. يُلغى موعد النشر عند التسليم.') },
                 @{ Version = '9.1.33'; Items = @('تظهر هوية منفّذ الإجراء من حسابه في مدار داخل تنبيه الجرافيك عند إرسال الاسم من النظام المتصل.') },
                 @{ Version = '9.1.32'; Items = @('أدرج من غرفة الأخبار المتصلة عاجلًا أو صف موجز مع صورة أو دونها أو عنوان شريط قبل صف موجود.') },
                 @{ Version = '9.1.31'; Items = @('اضبط مؤقّت خروج العاجل المعروض حتى عندما يعطيه Cinegy معرّفًا مختلفًا للمشهد نفسه.') },

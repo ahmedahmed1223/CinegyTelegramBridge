@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.34
+
+Telegram operators can request the ticker draft from a web-only owner through the ticker menu. The owner can approve or deny the request in Madar or the web panel. Approval or expiry of the configured response window preserves the headlines, clears scheduled publication and reserves the draft for the requester according to the existing hold setting. The operator still needs to take over the draft. No change is made to the published ticker.
+
 ## Version 9.1.33
 
 Graphics notices can show the display name of the authenticated Madar operator on existing deliveries. Each notice still follows the template's audience and mute settings. See the [integration guide](Web/NewsroomIntegration.md).

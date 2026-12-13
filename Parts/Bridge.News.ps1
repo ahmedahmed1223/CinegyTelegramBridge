@@ -602,7 +602,10 @@ function Request-NewsLockRelease {
         Send-TelegramMessage -ChatId $ChatId -Text (T 'news.draftAlreadyOpen') -ReplyMarkup (Get-NewsTickerManagementKeyboard -ChatId $ChatId -UserId $UserId)
         return $false
     }
-    if (-not $FromWeb -and (Test-WebOnlyUserId -UserId ([long](Get-JsonProp $draft 'OwnerUserId')))) {
+    # Web-only owners reply in the ticker panel. A legacy draft with no
+    # identity cannot safely be bound to a timed handover.
+    $webOwner = Test-WebOnlyUserId -UserId ([long](Get-JsonProp $draft 'OwnerUserId'))
+    if (-not $FromWeb -and $webOwner -and [string]::IsNullOrWhiteSpace([string](Get-JsonProp $draft 'Id'))) {
         Send-TelegramMessage -ChatId $ChatId -Text (T 'news.webEditorHandover')
         return $false
     }
@@ -630,27 +633,28 @@ function Request-NewsLockRelease {
         return $false
     }
 
-    $preserveSharedDraft = [bool](Get-JsonProp $draft 'WebShareId')
+    $preserveDraft = $FromWeb -or $webOwner -or [bool](Get-JsonProp $draft 'WebShareId')
     $script:NewsLockRequest = @{
         RequesterUserId = $UserId; RequesterChatId = $ChatId
         OwnerUserId = [long]$draft.OwnerUserId; OwnerChatId = [long]$draft.OwnerChatId
         DraftId = [string](Get-JsonProp $draft 'Id')
         Id = [guid]::NewGuid().ToString('N')
-        PreserveDraft = [bool]$FromWeb -or $preserveSharedDraft
+        PreserveDraft = [bool]$preserveDraft
         RequestedAt = (Get-Date)
     }
     # The auto-grant promise below only holds if the request survives a
     # restart - that is the whole reason this file exists. If the write
     # failed, say so rather than promising something the disk did not accept.
     $requestPersisted = [bool](Save-NewsLockRequest)
-    if (($FromWeb -or $preserveSharedDraft) -and -not $requestPersisted) {
+    if ($preserveDraft -and -not $requestPersisted) {
         $script:NewsLockRequest = $null
+        if (-not $FromWeb) { Send-TelegramMessage -ChatId $ChatId -Text (T 'news.handoverSaveFailed') }
         return $false
     }
     Write-BridgeLog "User $UserId requested the news lock from $($draft.OwnerUserId) (auto-grant in $minutes min)"
     Add-AuditEntry (T 'news.unlockRequestAudit' $(Get-UserDisplayName -UserId ([long]$draft.OwnerUserId)) $(Format-UserAuditActor -UserId $UserId))
 
-    if ([long]$draft.OwnerChatId -gt 0 -and -not (Test-WebOnlyUserId -UserId ([long]$draft.OwnerUserId))) {
+    if ([long]$draft.OwnerChatId -gt 0 -and -not $webOwner) {
         $promptKey = if ($script:NewsLockRequest.PreserveDraft) { 'news.unlockAskPreserved' } else { 'news.unlockAsk' }
         Send-TelegramMessage -ChatId ([long]$draft.OwnerChatId) `
             -Text (T $promptKey $(Get-UserDisplayName -UserId $UserId) $(Get-ArabicCountNoun -Count $minutes -One 'دقيقة' -Two 'دقيقتان' -Few 'دقائق' -Many 'دقيقة' -EnglishOne 'minute' -EnglishMany 'minutes')) `
@@ -658,7 +662,8 @@ function Request-NewsLockRelease {
     }
     if ($FromWeb) { return $true }
     $persistNote = if ($requestPersisted) { '' } else { "`n$(T news.requestNotSaved)" }
-    Send-TelegramMessage -ChatId $ChatId -Text (T 'news.requestSent' $(Get-UserDisplayName -UserId ([long]$draft.OwnerUserId)) $(Get-ArabicCountNoun -Count $minutes -One 'دقيقة' -Two 'دقيقتان' -Few 'دقائق' -Many 'دقيقة' -EnglishOne 'minute' -EnglishMany 'minutes') $persistNote) -ReplyMarkup (Get-NewsTickerManagementKeyboard -ChatId $ChatId -UserId $UserId)
+    $sentKey = if ($webOwner) { 'news.webRequestSent' } else { 'news.requestSent' }
+    Send-TelegramMessage -ChatId $ChatId -Text (T $sentKey $(Get-UserDisplayName -UserId ([long]$draft.OwnerUserId)) $(Get-ArabicCountNoun -Count $minutes -One 'دقيقة' -Two 'دقيقتان' -Few 'دقائق' -Many 'دقيقة' -EnglishOne 'minute' -EnglishMany 'minutes') $persistNote) -ReplyMarkup (Get-NewsTickerManagementKeyboard -ChatId $ChatId -UserId $UserId)
     return $true
 }
 
@@ -697,9 +702,8 @@ function Test-NewsLockRequesterAuthorized {
 }
 
 function Complete-NewsLockRelease {
-    <# Browser requests hand over the draft in place so editors who have no
-       Telegram chat can keep their work. Telegram requests keep the existing
-       receipt and fresh-draft workflow. #>
+    <# A web-only owner, a web request or a shared draft uses an in-place
+       handover. Private Telegram-to-Telegram requests keep the receipt flow. #>
     param([switch]$Denied, [string]$Reason = 'auto')
     $request = $script:NewsLockRequest
     if (-not $request) { return $false }
@@ -1263,7 +1267,7 @@ function Get-NewsTickerManagementKeyboard { param([long]$ChatId,[long]$UserId)
     }
     else {
         $rows += , @(@{text=(T 'news.with' $(Get-UserDisplayName -UserId ([long]$draft.OwnerUserId)));callback_data='news:refresh'})
-        if (-not (Test-WebOnlyUserId -UserId ([long](Get-JsonProp $draft 'OwnerUserId')))) {
+        if ((Get-JsonProp $draft 'Id') -or -not (Test-WebOnlyUserId -UserId ([long](Get-JsonProp $draft 'OwnerUserId')))) {
             $rows += , @(@{text=(T 'news.requestUnlock');callback_data='news:lockrequest'})
         }
         if (Test-Admin -ChatId $ChatId -UserId $UserId) {

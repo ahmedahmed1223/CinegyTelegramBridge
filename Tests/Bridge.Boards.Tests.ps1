@@ -530,6 +530,64 @@ Describe 'Web peer checks for channel-wide live text' {
         }
     }
 
+    It 'isolates a finished bulletin still in memory with a remapped engine ID without accepting an ambiguous peer' {
+        $key = $script:MojazTemplateKey
+        $start = [datetime]::new(2026, 12, 15, 8, 5, 1, 110, [DateTimeKind]::Utc)
+        $id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+        $fileTime = $start.AddDays(-1)
+        $path = 'C:\fixture\bulletin.cintitle'
+        $script:PeerStatus = @{ Success = $true; IsOnAir = $true; ActiveId = "{$id}"
+            ActiveXml = "<Item Id='{$id}' ScheduledAt=""$($start.ToString('o'))""/>" }
+        $script:PeerLog = "$($start.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss')) [INFO] Cinegy accepted '$key' on layer 5 as item {$id}; engine duration ""86400s"", manual end True"
+        $script:PeerFileTime = $fileTime
+        $script:PeerStore = @{ Map = @{ $key = @{ Path = $path; Layer = 5 } } }
+        $script:PeerFieldName = 'title.Text'
+        Mock Get-TemplateStore { $script:PeerStore }
+        Mock Get-TemplateRegistryFilePath { 'C:\fixture\templates.json' }
+        Mock Get-WebPlainLocalFile { @{ LastWriteTimeUtc = $script:PeerFileTime } }
+        Mock Get-Content { $script:PeerLog }
+        Mock Get-KnownLayers { 5; 7 }
+        Mock Get-TitlerLayerStatus {
+            if ($Layer -eq 5) { return $script:PeerStatus }
+            return @{ Success = $true; IsOnAir = $false }
+        }
+        Mock Get-MojazDesignFields { @{ Name = $script:PeerFieldName } }
+        Mock Write-BridgeLog {}
+        $prior = @($script:OnAir, $script:LastSuccessfulLayerShows, $script:MojazSchedules, $script:MojazPlayback, $script:PostShowQueue)
+        $script:OnAir = @{}
+        $script:PostShowQueue = @()
+        $shown = @{ Key = $key; ActiveId = $id; ActiveIdConfirmed = $true; EventIdentityConfirmed = $false
+            TemplatePath = $path; SceneWriteTicks = $fileTime.Ticks; DevicePath = 'gfx_5'; EngineStartedAtTicks = $start.Ticks }
+        $script:LastSuccessfulLayerShows = @{ 5 = $shown }
+        $script:MojazPlayback = $null
+        $done = @{ Status = 'completed'; StartedAt = $start.AddMilliseconds(-1100); CompletedAt = $start.AddMinutes(4) }
+        $script:MojazSchedules = @($done)
+        $check = @{ Layer = 7; Names = @('Ajel.center'); LocalScenesOnly = $true }
+        try {
+            Test-ProgrammeBoardPostboxScope @check | Should -BeTrue
+            $script:PeerFieldName = 'AJEL.CENTER'
+            Test-ProgrammeBoardPostboxScope @check | Should -BeFalse
+            $script:PeerFieldName = 'title.Text'
+            $done.Status = 'running'
+            Test-ProgrammeBoardPostboxScope @check | Should -BeFalse
+            $done.Status = 'completed'
+            $shown.EngineStartedAtTicks++
+            Test-ProgrammeBoardPostboxScope @check | Should -BeFalse
+            $shown.EngineStartedAtTicks = $start.Ticks
+            $shown.DevicePath = 'gfx_6'
+            Test-ProgrammeBoardPostboxScope @check | Should -BeFalse
+            $shown.DevicePath = 'gfx_5'
+            $script:OnAir[5] = @{ Key = 'Other' }
+            Test-ProgrammeBoardPostboxScope @check | Should -BeFalse
+            $script:OnAir.Clear()
+            $script:PeerStatus.ActiveXml = $script:PeerStatus.ActiveXml.Replace($id, 'cccccccc-cccc-cccc-cccc-cccccccccccc')
+            Test-ProgrammeBoardPostboxScope @check | Should -BeFalse
+        } finally {
+            $script:OnAir, $script:LastSuccessfulLayerShows, $script:MojazSchedules, $script:MojazPlayback, $script:PostShowQueue = $prior
+            Remove-Variable PeerStatus, PeerLog, PeerFileTime, PeerStore, PeerFieldName -Scope Script
+        }
+    }
+
     It 'requires the same exact engine event, start and device before trusting a loaded peer scene' {
         Mock Resolve-AirGfxDevice { @{ StatusPath = 'gfx_7' } }
         Mock Get-CinegyStatusStartTicks { [long](Get-JsonProp $Status 'FixtureTicks') }

@@ -1069,11 +1069,16 @@ function Get-ProgrammeLoadedSceneKey {
     if (-not $path -or -not $ticks -or $path -cne [string](Get-JsonProp $shown 'TemplatePath')) { return '' }
     if ($LocalScenesOnly) {
         $startedAt = Get-CinegyStatusStartTicks -Status $VerifiedStatus
-        if ($startedAt -le 0 -or (Get-JsonProp $shown 'EventIdentityConfirmed') -ne $true -or
-            (Get-JsonProp $shown 'EngineStartedAtTicks') -ne $startedAt -or
-            (Get-JsonProp $shown 'DevicePath') -cne (Resolve-AirGfxDevice -Layer $Layer).StatusPath) { return '' }
-        if (Test-WebRollbackLocalScene -Template $template -Restore $shown) { return $key }
-        return ''
+        if ($startedAt -le 0 -or (Get-JsonProp $shown 'EngineStartedAtTicks') -ne $startedAt -or
+            (Get-JsonProp $shown 'DevicePath') -cne (Resolve-AirGfxDevice -Layer $Layer).StatusPath -or
+            -not (Test-WebRollbackLocalScene -Template $template -Restore $shown)) { return '' }
+        if ((Get-JsonProp $shown 'EventIdentityConfirmed') -eq $true) { return $key }
+
+        # After EXIT the engine can retain the completed bulletin with its own
+        # ID. A cached SHOW must not suppress the same proof used after restart.
+        # Keep every snapshot check above and require independent corroboration.
+        if ($key -cne $script:MojazTemplateKey -or $script:OnAir[$Layer]) { return '' }
+        return Get-ProgrammeCompletedBulletinPeerKey -Layer $Layer -Stamp $Stamp -Store $Store -VerifiedStatus $VerifiedStatus
     }
     $file = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
     if (-not $file -or $file.LastWriteTimeUtc.Ticks -ne $ticks) { return '' }

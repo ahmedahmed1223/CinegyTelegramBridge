@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.35
+
+Live text isolation can recognize a completed bulletin that Cinegy still reports after exit, even if the bridge retains the original show snapshot and the engine assigned a different ID. The current device, start, engine ID and local file must match that snapshot. The completed schedule and show log must also independently identify the scene. Shared fields and unknown peers still block the edit. No on-air action is retried.
+
 ## Version 9.1.34
 
 Telegram operators can request the ticker draft from a web-only owner through the ticker menu. The owner can approve or deny the request in Madar or the web panel. Approval or expiry of the configured response window preserves the headlines, clears scheduled publication and reserves the draft for the requester according to the existing hold setting. The operator still needs to take over the draft. No change is made to the published ticker.

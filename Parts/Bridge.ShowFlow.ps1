@@ -709,8 +709,8 @@ function Invoke-HideLayer {
             }
         }
         Sync-LayerAfterOperatorAction -Layer $Layer -Reason 'after-hide' | Out-Null
-        $actor = Format-UserAuditActor -UserId $UserId
-        Write-BridgeLog "User $actor hid layer $Layer"
+        $actor = if ($System) { T 'flow.removalSystemActor' } else { Format-UserAuditActor -UserId $UserId }
+        Write-BridgeLog $(if ($System) { "System handled hide on layer $Layer" } else { "User $actor hid layer $Layer" })
         Add-AuditEntry (T 'flow.hideAudit' $Layer $actor)
         # The room is told a graphic came off for the same reason it is told
         # one went on: what is on screen changed. Sent even for a quiet hide -
@@ -825,8 +825,8 @@ function Invoke-ExitLayer {
         # an exited scene from a live one and would preserve the record for
         # ever. See Remove-OnAirRecord.
         Remove-OnAirRecord -Layer $Layer -Reason 'after-exit' | Out-Null
-        $actor = Format-UserAuditActor -UserId $UserId
-        Write-BridgeLog "User $actor exited scene on layer $Layer"
+        $actor = if ($System) { T 'flow.removalSystemActor' } else { Format-UserAuditActor -UserId $UserId }
+        Write-BridgeLog $(if ($System) { "System handled scene exit on layer $Layer" } else { "User $actor exited scene on layer $Layer" })
         Add-AuditEntry (T 'flow.exitAudit' $Layer $actor)
         Send-TemplateAirNotice -Key $outgoingKey -Layer $Layer -ActorChatId $ChatId -ActorName $actor `
             -Copy $outgoingCopy -Action hide -OnAirSince (Get-JsonProp $outgoing 'At') | Out-Null

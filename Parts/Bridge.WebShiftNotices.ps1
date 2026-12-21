@@ -9,6 +9,24 @@ function Get-WebIntegrationOperatorName {
     return ''
 }
 
+function Format-MadarOperatorNotice {
+    param([string]$Name, [ValidateSet('operator','timer','started','scheduled','show','bulletinStart','bulletinSchedule')][string]$Role = 'operator', [switch]$PlainText)
+    # Never treat the display label as an account, Telegram address or permission.
+    $clean = ($Name -replace '[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+', ' ').Trim()
+    if (-not $clean -or $clean.Length -gt 100) { return '' }
+    $clean = $clean -replace ' · مدار$', ''
+    if (-not $PlainText) { $clean = ConvertTo-TelegramHtmlText $clean }
+    switch ($Role) {
+        'bulletinStart' { return (T 'air.madarBulletinStart' $clean) }
+        'bulletinSchedule' { return (T 'air.madarBulletinSchedule' $clean) }
+        'timer' { return (T 'air.madarTimer' $clean) }
+        'started' { return (T 'air.madarStarted' $clean) }
+        'scheduled' { return (T 'air.madarScheduled' $clean) }
+        'show' { return (T 'air.madarShow' $clean) }
+        default { return (T 'air.madarOperator' $clean) }
+    }
+}
+
 function Add-WebAirEvent {
     param([string]$Id, [string]$Action, [string]$Key, [int]$Layer, [string]$OperatorDisplayName = '')
     if (-not $script:WebChannel -or -not $Key -or $Layer -le 0) { return }

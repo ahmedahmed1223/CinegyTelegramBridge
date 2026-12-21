@@ -45,7 +45,7 @@ function New-BridgeLiveSceneRecord {
     if ([string]::IsNullOrWhiteSpace($sceneId)) { throw 'scene identity is required' }
 
     $at = Get-BridgeLiveSceneValue -Object $Record -Name 'At'
-    return [pscustomobject]@{
+    $scene = [pscustomobject]@{
         SceneId  = $sceneId.Trim()
         Layer    = $layer
         Key      = [string](Get-BridgeLiveSceneValue -Object $Record -Name 'Key')
@@ -58,6 +58,11 @@ function New-BridgeLiveSceneRecord {
         TemplatePath = [string](Get-BridgeLiveSceneValue -Object $Record -Name 'TemplatePath')
         LastVerifiedAtUtc = [string](Get-BridgeLiveSceneValue -Object $Record -Name 'LastVerifiedAtUtc')
     }
+    $label = [string](Get-BridgeLiveSceneValue -Object $Record -Name 'MadarShowName')
+    if ($scene.UserId -gt 0 -and $label -and $label.Length -le 100) {
+        $scene | Add-Member -NotePropertyName MadarShowName -NotePropertyValue $label
+    }
+    return $scene
 }
 
 function ConvertTo-BridgeLiveSceneState {

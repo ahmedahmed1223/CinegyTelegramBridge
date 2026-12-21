@@ -34,6 +34,18 @@ Describe 'Durable auto-hide and one-time extension' {
         $script:AutoHideQueue.Count | Should -Be 0
     }
 
+    It 'keeps the Madar timer setter on the exact timer through restart and expiration' {
+        $webIntegrationAttribution = @{ Actor = 101L; DisplayName = 'ندى' }
+        Set-AutoHideTimer -Layer 7 -Seconds 120 -ChatId 100 -UserId 101 -TemplateKey urgent -ActiveId scene | Should -BeTrue
+        $webIntegrationAttribution.DisplayName = 'آخر'
+        $script:AutoHideQueue.Clear()
+        Import-AutoHideQueue
+        $script:AutoHideQueue[0].MadarTimerName | Should -Be 'ندى'
+        Update-AutoHideQueue -Now $script:testNow
+        Update-AutoHideQueue -Now $script:testNow.AddSeconds(31)
+        Should -Invoke Invoke-HideLayer -Times 1 -Exactly -ParameterFilter { $AutomaticOperatorName -eq 'ندى' }
+    }
+
     It 'accepts one publisher extension and rejects reuse then hides after the extension' {
         Set-AutoHideTimer -Layer 7 -Seconds 120 -ChatId 100 -UserId 101 -TemplateKey urgent -ActiveId scene | Out-Null
         Update-AutoHideQueue -Now $script:testNow

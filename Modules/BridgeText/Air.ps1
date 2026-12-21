@@ -12,6 +12,15 @@ function Add-BridgeTextAir {
     <# Fills the shared dictionary in place; see the sibling files. #>
     param([Parameter(Mandatory)]$Catalogue)
     $catalogue = $Catalogue
+    $catalogue['air.madarOperator'] = @{ ar = '👤 منفّذ الإجراء في مدار: {0}'; en = '👤 Madar operator: {0}' }
+    $catalogue['air.madarBulletinStart'] = @{ ar = '▶ بدأ الموجز في مدار: {0}'; en = '▶ Bulletin started in Madar by: {0}' }
+    $catalogue['air.madarBulletinSchedule'] = @{ ar = '📅 جَدول الموجز في مدار: {0}'; en = '📅 Bulletin scheduled in Madar by: {0}' }
+    $catalogue['air.madarTimer'] = @{ ar = '⏱ ضَبَط المؤقّت في مدار: {0}'; en = '⏱ Timer set in Madar by: {0}' }
+    $catalogue['air.madarStarted'] = @{ ar = '▶ بدأ التشغيل في مدار: {0}'; en = '▶ Started in Madar by: {0}' }
+    $catalogue['air.madarScheduled'] = @{ ar = '📅 جَدول التشغيل في مدار: {0}'; en = '📅 Scheduled in Madar by: {0}' }
+    $catalogue['air.madarShow'] = @{ ar = '👤 عرض القالب في مدار: {0}'; en = '👤 Shown in Madar by: {0}' }
+    $catalogue['air.automaticOperation'] = @{ ar = '⚙️ نفّذ النظام الإجراء تلقائيًا'; en = '⚙️ Executed automatically' }
+    $catalogue['news.publishedScheduled'] = @{ ar = 'نُشر شريط الأخبار في الموعد المجدول، وعدد العناوين {0}'; en = 'Published the scheduled ticker with {0} headlines.' }
 
     # --- The air operation, the notices, the boards and the on-air card ---
     $catalogue['common.comma'] = @{ ar = '، '; en = ', ' }

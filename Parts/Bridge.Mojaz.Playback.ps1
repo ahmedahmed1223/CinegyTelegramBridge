@@ -88,7 +88,7 @@ function Start-MojazPlayback {
         trail - a bulletin is still a graphic going on air.
     #>
     param([Parameter(Mandatory)][long]$ChatId, [long]$UserId = 0, [string]$ScheduleId = '', [switch]$Force, $Bulletin,
-        [hashtable]$ReviewedPlan)
+        [hashtable]$ReviewedPlan, [string]$ScheduledOperatorName = '')
     if ($UserId -eq 0) { $UserId = $ChatId }
     if ($script:MojazPlayback) {
         Send-TelegramMessage -ChatId $ChatId -Text (T 'mjp.alreadyRunning')
@@ -167,6 +167,7 @@ function Start-MojazPlayback {
         $reviewedTarget.SkipPostboxWrites = $true
     }
     if ((Get-JsonProp $ticker 'Layer') -eq $guardedLayer) { $ticker = $null }
+    if ($ScheduleId -and $ScheduledOperatorName) { $reviewedTarget.ScheduledOperatorName = $ScheduledOperatorName }
     $runDesign = @{ DesignFields = $fields; TemplateImage = $templateImage }
     $result = Invoke-ShowTemplateResult -Key $designKey -Variables (Get-MojazRunRowVariables -Row $rows[0] -Playback $runDesign) `
         -ChatId $ChatId -UserId $UserId @reviewedTarget
@@ -215,6 +216,7 @@ function Start-MojazPlayback {
         StartedAt = (Get-Date).ToString('o')
         BulletinRevision = [int]$snapshot.BulletinRevision
         ScheduleId = $ScheduleId
+        MadarOperatorName = $(if ($ScheduleId) { $ScheduledOperatorName } else { Get-WebIntegrationOperatorName -Actor $UserId })
         TemplateImage = $templateImage
         ActiveId = [string](Get-JsonProp $result 'ActiveId')
         ActiveIdConfirmed = [bool](Get-JsonProp $result 'ActiveIdConfirmed')
@@ -337,7 +339,13 @@ function Stop-MojazPlayback {
         $exited = $false
         try {
             # -System: bulletin teardown, not an operator asking to leave.
-            $exited = Invoke-ExitLayer -Layer $layer -ChatId $chat -UserId $user -System -ExpectedLayerStamp $ExpectedLayerStamp
+            # Only a tick or recovery without an explicit actor ends on behalf of this run.
+            $automatic = @{}
+            if (-not $UserId -and -not $ChatId -and (Get-JsonProp $playback 'MadarOperatorName')) {
+                $automatic.AutomaticOperatorName = [string]$playback.MadarOperatorName
+                $automatic.AutomaticRole = if ($playback.ScheduleId) { 'scheduled' } else { 'started' }
+            }
+            $exited = Invoke-ExitLayer -Layer $layer -ChatId $chat -UserId $user -System -ExpectedLayerStamp $ExpectedLayerStamp @automatic
         }
         catch {
             Write-BridgeLog "Bulletin exit attempt failed: $($_.Exception.Message)" 'WARN'
@@ -529,8 +537,15 @@ function Hide-MojazTicker {
     # -System: standing the strip down to make room for the bulletin is the
     # bulletin engine's own move, not a hide the operator asked for.
     $stamp = [string](Get-JsonProp $ReviewedTicker 'Stamp')
-    if (-not (Invoke-ExitLayer -Layer $layer -ChatId $chat -UserId $UserId -System -ExpectedLayerStamp $stamp)) { return $false }
+    # This is an automatic side effect of this specific bulletin, not a direct ticker command.
+    $automatic = @{}
+    if ($script:MojazPlayback -and $script:MojazPlayback.UserId -eq $UserId -and (Get-JsonProp $script:MojazPlayback 'MadarOperatorName')) {
+        $automatic.AutomaticOperatorName = $script:MojazPlayback.MadarOperatorName
+        $automatic.AutomaticRole = if ($script:MojazPlayback.ScheduleId) { 'bulletinSchedule' } else { 'bulletinStart' }
+    }
+    if (-not (Invoke-ExitLayer -Layer $layer -ChatId $chat -UserId $UserId -System -ExpectedLayerStamp $stamp @automatic)) { return $false }
     $script:MojazTickerReturn = @{ At = $null; ChatId = $chat; UserId = $UserId
+        MadarOperatorName = [string](Get-JsonProp $automatic 'AutomaticOperatorName'); MadarRole = [string](Get-JsonProp $automatic 'AutomaticRole')
         ReviewedLayer = [int](Get-JsonProp $ReviewedTicker 'Layer'); ReviewedStamp = $stamp }
     return $true
 }
@@ -580,6 +595,10 @@ function Update-MojazTickerReturn {
         # safe to bring the strip back over its own item or an empty layer.
         if (-not $observed -or ($observed -cne 'empty' -and $observed -cne (Get-JsonProp $pending 'ReviewedStamp'))) { return }
         $options = @{ ExpectedLayer = [int]$pending.ReviewedLayer; ExpectedLayerStamp = $observed }
+    }
+    if ((Get-JsonProp $pending 'MadarOperatorName') -and (Get-JsonProp $pending 'MadarRole') -in @('bulletinStart','bulletinSchedule')) {
+        $options.ScheduledOperatorName = $pending.MadarOperatorName
+        $options.ScheduledOperatorRole = $pending.MadarRole
     }
     Invoke-ShowTemplateResult -Key $script:MojazTickerKey -Variables @{} `
         -ChatId ([long]$pending.ChatId) -UserId ([long]$pending.UserId) @options | Out-Null
@@ -792,6 +811,7 @@ function Save-MojazPlaybackState {
             BulletinId = [string]$playback.BulletinId
             BulletinName = [string]$playback.BulletinName
             ScheduleId = [string](Get-JsonProp $playback 'ScheduleId')
+            MadarOperatorName = [string](Get-JsonProp $playback 'MadarOperatorName')
             OperationId = [string](Get-JsonProp $playback 'OperationId')
             AirStartedAt = [string](Get-JsonProp $playback 'AirStartedAt')
             TemplateImage = [string](Get-JsonProp $playback 'TemplateImage')
@@ -869,6 +889,8 @@ function Restore-MojazPlayback {
     if ($tickerChat -gt 0) {
         $script:MojazTickerReturn = @{
             At = $null; ChatId = $tickerChat; UserId = [long](Get-JsonProp $state 'TickerReturnUserId')
+            MadarOperatorName = $(if ((Get-JsonProp $state 'TickerReturnUserId') -eq (Get-JsonProp $state 'UserId')) { Get-JsonProp $state 'MadarOperatorName' })
+            MadarRole = $(if (Get-JsonProp $state 'ScheduleId') { 'bulletinSchedule' } else { 'bulletinStart' })
             ReviewedLayer = [int](Get-JsonProp $state 'TickerReturnLayer')
             ReviewedStamp = [string](Get-JsonProp $state 'TickerReturnStamp')
         }
@@ -945,6 +967,7 @@ function Restore-MojazPlayback {
         BulletinId = [string](Get-JsonProp $state 'BulletinId')
         BulletinName = $name
         ScheduleId = [string](Get-JsonProp $state 'ScheduleId')
+        MadarOperatorName = [string](Get-JsonProp $state 'MadarOperatorName')
         OperationId = [string](Get-JsonProp $state 'OperationId')
         StartedAt = [string](Get-JsonProp $state 'StartedAt')
         AirStartedAt = [string](Get-JsonProp $state 'AirStartedAt')

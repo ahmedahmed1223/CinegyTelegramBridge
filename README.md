@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.36
+
+Telegram notices identify the Madar operator of a manual action and distinguish an automatic end from the employee who scheduled it. Attribution travels with the relevant timer, scene, bulletin run or ticker publication. A display label never changes permissions, audience or playout.
+
 ## Version 9.1.35
 
 Live text isolation can recognize a completed bulletin that Cinegy still reports after exit, even if the bridge retains the original show snapshot and the engine assigned a different ID. The current device, start, engine ID and local file must match that snapshot. The completed schedule and show log must also independently identify the scene. Shared fields and unknown peers still block the edit. No on-air action is retried.

@@ -31,6 +31,7 @@ function Get-WhatsNewSectionsEn {
         in an English note.
     #>
     return @(
+                @{ Version = '9.1.36'; Items = @('Telegram notices identify the Madar operator for urgent graphics, bulletins and ticker publication. Automatic actions credit the scheduler or timer owner separately.') },
                 @{ Version = '9.1.35'; Items = @('Edit urgent text after a finished bulletin when the engine still reports its scene. The bridge checks both scenes and blocks conflicting fields.') },
                 @{ Version = '9.1.34'; Items = @('In the ticker menu, request the lock from a Madar or web editor. Take over the existing headlines after approval or timeout. Handover cancels any scheduled publication.') },
                 @{ Version = '9.1.33'; Items = @('Graphics notices can show the name of the operator who sent the command from Madar.') },
@@ -433,6 +434,7 @@ function Get-WhatsNewSections {
     #>
     if ((Get-BridgeLanguage) -eq 'en') { return @(Get-WhatsNewSectionsEn) }
     return @(
+                @{ Version = '9.1.36'; Items = @('تظهر أسماء مستخدمي مدار في تنبيهات العواجل والموجز ونشر الشريط. عند التنفيذ التلقائي يظهر من ضبط المؤقّت أو جدول التشغيل.') },
                 @{ Version = '9.1.35'; Items = @('يمكنك تعديل نص العاجل إذا ظلّ الموجز ظاهرًا في قراءة المحرّك بعد انتهائه وثبتت هويته. يظلّ التعديل محظورًا عند اشتراك الحقول.') },
                 @{ Version = '9.1.34'; Items = @('اطلب فكّ القفل من إدارة الشريط إذا كانت المسودة مع محرّر الويب أو مدار. تسلّم الأخبار نفسها بعد الموافقة أو انتهاء المهلة. يُلغى موعد النشر عند التسليم.') },
                 @{ Version = '9.1.33'; Items = @('تظهر هوية منفّذ الإجراء من حسابه في مدار داخل تنبيه الجرافيك عند إرسال الاسم من النظام المتصل.') },

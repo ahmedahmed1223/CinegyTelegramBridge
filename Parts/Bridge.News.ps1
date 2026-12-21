@@ -76,7 +76,7 @@ function Set-NewsTickerDraftItems {
     }
     $candidate.Items = @($Items)
     $candidate.UpdatedAt = (Get-Date).ToString('o')
-    if ($ClearSchedule) { Remove-JsonProp $candidate 'PublishAt' }
+    if ($ClearSchedule) { Clear-NewsTickerScheduleFields -Draft $candidate }
     if (-not (Save-NewsTickerDraft -Draft $candidate)) { return $false }
     $script:NewsTickerDraft = $candidate
     return $true
@@ -428,7 +428,7 @@ function Publish-NewsTickerDraft { param([long]$UserId, [ValidateSet('draft', 's
         if ($mirror.Attempted -and -not $mirror.Success) {
             Write-BridgeLog "News published but the sheet write-back failed: $($mirror.Error)" 'WARN'
         }
-        Send-NewsPublishNotice -UserId $UserId -ItemCount $items.Count
+        Send-NewsPublishNotice -UserId $UserId -ItemCount $items.Count -Source $Source -Draft $draft
         Remove-NewsTickerDraft
     }
 
@@ -453,9 +453,20 @@ function Get-NewsPublishNoticeAudience {
 }
 
 function Send-NewsPublishNotice {
-    param([Parameter(Mandatory)][long]$UserId, [Parameter(Mandatory)][int]$ItemCount)
-    $actor = Get-UserDisplayName -UserId $UserId
-    $text = (T 'news.publishedByHand' ${actor} $ItemCount)
+    param([Parameter(Mandatory)][long]$UserId, [Parameter(Mandatory)][int]$ItemCount,
+        [ValidateSet('draft','scheduled')][string]$Source = 'draft', $Draft)
+    $scheduled = $Source -eq 'scheduled'
+    $name = if (-not $scheduled) { Get-WebIntegrationOperatorName -Actor $UserId }
+        elseif ((Get-NewsPublishAt -Draft $Draft) -and (Get-JsonProp $Draft 'PublishOperatorId') -eq $UserId) {
+            [string](Get-JsonProp $Draft 'PublishOperatorName')
+        }
+    if ($scheduled -and $name) {
+        $text = (T 'news.publishedScheduled' $ItemCount) + "`n" + (Format-MadarOperatorNotice -Name $name -Role scheduled -PlainText)
+    }
+    else {
+        $actor = if ($name) { $name } else { Get-UserDisplayName -UserId $UserId }
+        $text = (T 'news.publishedByHand' ${actor} $ItemCount)
+    }
     foreach ($chat in @(Get-NewsPublishNoticeAudience -PublisherUserId $UserId)) {
         # The publisher already receives the detailed success result; avoid
         # sending the same event twice while retaining the setting's audience.
@@ -859,7 +870,7 @@ function Open-NewsTickerDraftToAll {
     $draft['UpdatedAt'] = (Get-Date).ToString('o')
     # The window restarts, so the warning owes itself again to whoever holds it.
     Remove-JsonProp -Object $draft -Name 'WarnedAt'
-    Remove-JsonProp -Object $draft -Name 'PublishAt'
+    Clear-NewsTickerScheduleFields -Draft $draft
     Remove-JsonProp -Object $draft -Name 'WebShareId'
     Remove-JsonProp -Object $draft -Name 'WebRowKeys'
     $pendingRequest = $script:NewsLockRequest
@@ -1037,8 +1048,11 @@ function Get-NewsSheetChangeSummary {
 }
 
 function Get-NewsSheetNoticeText {
-    param($Summary, [string]$Trigger = 'auto', [long]$UserId = 0)
-    $source = if ($Trigger -eq 'manual' -and $UserId) { (T 'news.byHandBy' $(Get-UserDisplayName -UserId $UserId)) } else { (T 'news.automatically') }
+    param($Summary, [string]$Trigger = 'auto', [long]$UserId = 0, [string]$SheetOperatorName = '')
+    $source = if ($Trigger -eq 'manual' -and $UserId) {
+        $actor = if ($SheetOperatorName) { $SheetOperatorName } else { Get-UserDisplayName -UserId $UserId }
+        T 'news.byHandBy' $actor
+    } else { T 'news.automatically' }
     $lines = @(
         (T 'news.updatedFromSheetAudit' $source)
         (T 'news.nowOnAir' $($Summary.Total))
@@ -1409,6 +1423,11 @@ function Resume-NewsPausedItem {
     return $true
 }
 
+function Clear-NewsTickerScheduleFields {
+    param([Parameter(Mandatory)]$Draft)
+    foreach ($key in 'PublishAt','PublishOperatorId','PublishOperatorName') { Remove-JsonProp $Draft $key }
+}
+
 function Set-NewsPublishAt {
     <#
         Asks the draft to publish itself at a time. Borrowed from the
@@ -1420,7 +1439,13 @@ function Set-NewsPublishAt {
     $draft = Get-NewsTickerDraft -UserId $UserId
     if (-not $draft -or (Test-NewsTickerDraftOpen -Draft $draft) -or $At -le [datetimeoffset]::Now) { return $false }
     $candidate = Copy-NewsTickerDraft -Draft $draft
+    Clear-NewsTickerScheduleFields -Draft $candidate
     $candidate.PublishAt = $At.ToString('o')
+    $operatorName = Get-WebIntegrationOperatorName -Actor $UserId
+    if ($operatorName) {
+        $candidate.PublishOperatorId = $UserId
+        $candidate.PublishOperatorName = $operatorName
+    }
     if (-not (Save-NewsTickerDraft -Draft $candidate)) { return $false }
     $script:NewsTickerDraft = $candidate
     Add-AuditEntry (T 'news.later.audit' $($At.ToLocalTime().ToString('HH:mm')) $(Format-UserAuditActor -UserId $UserId))
@@ -1432,7 +1457,7 @@ function Clear-NewsPublishAt {
     $draft = Get-NewsTickerDraft -UserId $UserId
     if (-not $draft -or $null -eq (Get-NewsPublishAt -Draft $draft)) { return $false }
     $candidate = Copy-NewsTickerDraft -Draft $draft
-    Remove-JsonProp $candidate 'PublishAt'
+    Clear-NewsTickerScheduleFields -Draft $candidate
     if (-not (Save-NewsTickerDraft -Draft $candidate)) { return $false }
     $script:NewsTickerDraft = $candidate
     return $true
@@ -1468,7 +1493,8 @@ function Update-NewsScheduledPublish {
     $owner = [long](Get-JsonProp $draft 'OwnerUserId')
     $chat = [long](Get-JsonProp $draft 'OwnerChatId')
     if ((Test-NewsTickerDraftOpen -Draft $draft) -or $owner -le 0) {
-        $draft.Remove('PublishAt'); Save-NewsTickerDraft | Out-Null
+        Clear-NewsTickerScheduleFields -Draft $draft
+        Save-NewsTickerDraft | Out-Null
         $notify = if ($chat -gt 0) { $chat } else { [long](Get-JsonProp $draft 'HandedOverChatId') }
         if ($notify -gt 0) { Send-TelegramMessage -ChatId $notify -Text (T 'news.later.openDraft') }
         Write-BridgeExecutionRecord -Kind 'news' -Result 'failed' -Label (T 'news.later.label') -ErrorText 'draft handed over' | Out-Null
@@ -1478,7 +1504,7 @@ function Update-NewsScheduledPublish {
         elseif (-not (Test-Authorized -ChatId $chat -UserId $owner)) { 'draft owner no longer authorized' }
         else { '' }
     if ($skipReason) {
-        $draft.Remove('PublishAt')
+        Clear-NewsTickerScheduleFields -Draft $draft
         Save-NewsTickerDraft | Out-Null
         Write-BridgeExecutionRecord -Kind 'news' -Result 'failed' -Label (T 'news.later.label') -ErrorText $skipReason | Out-Null
         return
@@ -1488,7 +1514,10 @@ function Update-NewsScheduledPublish {
         Send-TelegramMessage -ChatId $chat -Text (T 'news.later.done' $($at.ToLocalTime().ToString('HH:mm'))) -ReplyMarkup (Get-NewsTickerManagementKeyboard -ChatId $chat -UserId $owner)
         return
     }
-    if ($script:NewsTickerDraft) { $script:NewsTickerDraft.Remove('PublishAt'); Save-NewsTickerDraft | Out-Null }
+    if ($script:NewsTickerDraft) {
+        Clear-NewsTickerScheduleFields -Draft $script:NewsTickerDraft
+        Save-NewsTickerDraft | Out-Null
+    }
     $why = if ($result.Conflict) { (T 'news.later.conflict') } else { [string]$result.Error }
     Send-TelegramMessage -ChatId $chat -Text (T 'news.later.failed' $($at.ToLocalTime().ToString('HH:mm')) $why) -ReplyMarkup (Get-NewsTickerManagementKeyboard -ChatId $chat -UserId $owner)
     Write-BridgeExecutionRecord -Kind 'news' -Result 'failed' -Label (T 'news.later.label') -ErrorText $why | Out-Null
@@ -2174,11 +2203,11 @@ function Get-NewsTickerBackupReview {
 }
 
 function Invoke-NewsTickerReviewedPublish {
-    param([Parameter(Mandatory)][hashtable]$Plan, [long]$Actor, $SheetSummary)
+    param([Parameter(Mandatory)][hashtable]$Plan, [long]$Actor, $SheetSummary, [string]$SheetOperatorName = '')
     $previousDraft = Get-NewsTickerDraft
     if ($Plan.Preview.cancelsSchedule) {
         $draft = Copy-NewsTickerDraft -Draft $previousDraft
-        Remove-JsonProp $draft 'PublishAt'
+        Clear-NewsTickerScheduleFields -Draft $draft
         if (-not (Save-NewsTickerDraft -Draft $draft)) { return 'ticker_backup_save_failed' }
         $script:NewsTickerDraft = $draft
     }
@@ -2197,7 +2226,7 @@ function Invoke-NewsTickerReviewedPublish {
             try {
                 Add-AuditEntry (T 'news.publishedFromSheetAudit' $(Format-UserAuditActor -UserId $Actor) $SheetSummary.Total)
                 Write-NewsPublishRecord -UserId $Actor -ItemCount $SheetSummary.Total -Source sheet
-                Send-NewsSheetNotice -Text (Get-NewsSheetNoticeText -Summary $SheetSummary -Trigger manual -UserId $Actor) -Deferred
+                Send-NewsSheetNotice -Text (Get-NewsSheetNoticeText -Summary $SheetSummary -Trigger manual -UserId $Actor -SheetOperatorName $SheetOperatorName) -Deferred
             }
             catch { Write-BridgeLog 'The ticker was published from the sheet; recording its notice failed.' 'WARN' }
         }

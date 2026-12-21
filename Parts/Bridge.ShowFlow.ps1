@@ -595,6 +595,8 @@ function Invoke-HideLayer {
         [switch]$ReviewedRollback,
         [switch]$ReviewedTimer,
         [switch]$RequireConsistentIdentity,
+        [string]$AutomaticOperatorName = '',
+        [ValidateSet('timer','started','scheduled','bulletinStart','bulletinSchedule')][string]$AutomaticRole = 'timer',
         [string]$ExpectedDevicePath = '',
         [long]$Deadline = 0
     )
@@ -717,7 +719,8 @@ function Invoke-HideLayer {
         # an auto-hide timer taking a strap down is exactly the change nobody
         # in the gallery watched happen.
         Send-TemplateAirNotice -Key $outgoingKey -Layer $Layer -ActorChatId $ChatId -ActorName $actor `
-            -Copy $outgoingCopy -Action hide -OnAirSince (Get-JsonProp $outgoing 'At') | Out-Null
+            -Copy $outgoingCopy -Action hide -OnAirSince (Get-JsonProp $outgoing 'At') `
+            -AutomaticOperatorName $AutomaticOperatorName -AutomaticRole $AutomaticRole -ShownByMadar ([string](Get-JsonProp $outgoing 'MadarShowName')) | Out-Null
         # Said as it is, not as it was asked for. Cinegy accepted the HIDE, but
         # the read-back that follows can fail, and the record is deliberately
         # kept when it does - losing track of a graphic that may still be on
@@ -747,6 +750,8 @@ function Invoke-HideLayer {
 function Invoke-ExitLayer {
     param([Parameter(Mandatory)][int]$Layer, [Parameter(Mandatory)][long]$ChatId, [long]$UserId = 0,
         [switch]$System, [switch]$Quiet, [string]$ExpectedLayerStamp = '',
+        [string]$AutomaticOperatorName = '',
+        [ValidateSet('timer','started','scheduled','bulletinStart','bulletinSchedule')][string]$AutomaticRole = 'timer',
         [long]$ExpectedLayerStartedAtTicks = 0, [string]$ExpectedDevicePath = '', [long]$Deadline = 0)
     if ($UserId -eq 0) { $UserId = $ChatId }
     $operation = New-AirOperationContext -Action EXIT -Layer $Layer -UserId $UserId
@@ -829,7 +834,8 @@ function Invoke-ExitLayer {
         Write-BridgeLog "User $actor exited scene on layer $Layer"
         Add-AuditEntry (T 'flow.exitAudit' $Layer $actor)
         Send-TemplateAirNotice -Key $outgoingKey -Layer $Layer -ActorChatId $ChatId -ActorName $actor `
-            -Copy $outgoingCopy -Action hide -OnAirSince (Get-JsonProp $outgoing 'At') | Out-Null
+            -Copy $outgoingCopy -Action hide -OnAirSince (Get-JsonProp $outgoing 'At') `
+            -AutomaticOperatorName $AutomaticOperatorName -AutomaticRole $AutomaticRole -ShownByMadar ([string](Get-JsonProp $outgoing 'MadarShowName')) | Out-Null
         if (-not $Quiet) { Send-TelegramMessage -ChatId $ChatId -Text (T 'flow.exited' $Layer) -ReplyMarkup (Get-AfterLayerRemovalKeyboard -Layer $Layer -ChatId $ChatId -UserId $UserId) }
         Write-AirOperationResult -OperationId $operation.Id -Action EXIT -Result success -DurationMs $operation.Stopwatch.ElapsedMilliseconds -UserId $UserId -ChatId $ChatId -Layer $Layer -Target $outgoingKey -Values $outgoingCopy
     }

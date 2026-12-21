@@ -2,6 +2,37 @@
 . (Join-Path $PSScriptRoot 'Bridge.TestContext.ps1')
 
 Describe 'Browser air events' {
+    It 'separates manual removal, scheduled operation, and unexpected ends with no cross-command attribution' {
+        Mock Get-TemplateNotifyScope { 'all' }
+        Mock Get-TemplateNoticeAudience { @(32) }
+        Mock Test-AirNoticeDue { $true }
+        Mock Test-AirNoticeMuted { $false }
+        Mock Send-AirNoticeOrHold { $true }
+        Mock Update-UrgentHomeScreens {}
+        Mock Send-AirCollisionWarning {}
+        $webIntegrationAttribution = @{ Actor = 31L; DisplayName = 'ريم <مدار>' }
+        Get-WebIntegrationOperatorName -Actor $webIntegrationAttribution.Actor | Should -Be 'ريم <مدار>'
+        Send-TemplateAirNotice -Key Urgent -Layer 7 -Action hide -ActorChatId 31 -ShownByMadar 'سالم' | Out-Null
+        Should -Invoke Send-AirNoticeOrHold -Times 1 -Exactly -ParameterFilter { $Text -like '*ريم &lt;مدار&gt;*سالم*' }
+        Send-TemplateAirNotice -Key Urgent -Layer 7 -Action hide -ActorChatId 31 -ShownByMadar 'سالم' -AutomaticOperatorName 'نورا' -AutomaticRole timer | Out-Null
+        Should -Invoke Send-AirNoticeOrHold -Times 1 -Exactly -ParameterFilter { $Text -like '*نورا*سالم*' -and $Text -notlike '*ريم*' }
+        Send-OutsideEndRoomNotice -Changes @(@{ TemplateKey='Urgent'; Layer=7; ShowUserId=31L; MadarShowName='سالم' })
+        Should -Invoke Send-AirNoticeOrHold -Times 1 -Exactly -ParameterFilter { $Text -like '*سالم*' -and $Text -notmatch 'نورا|ريم' }
+        Send-TemplateAirNotice -Key Urgent -Layer 7 -Action hide -ActorChatId 32 -ActorName 'ليلى' | Out-Null
+        Should -Invoke Send-AirNoticeOrHold -Times 1 -Exactly -ParameterFilter { $Text -like '*ليلى*' -and $Text -notmatch 'نورا|ريم|سالم' }
+    }
+    It 'keeps the correct original presenter after saving a scene and drops it on replacement' {
+        $script:OnAirScenes = [Collections.Generic.List[object]]::new()
+        $script:OnAir = @{}
+        Set-OnAirShownRecord -Layer 7 -Record @{ Key='Urgent'; At=(Get-Date); UserId=31; MadarShowName='سالم' }
+        $doc = @{ Scenes = @($script:OnAirScenes) } | ConvertTo-Json -Depth 6 | ConvertFrom-Json
+        $saved = ConvertTo-BridgeLiveSceneState -Document $doc
+        Set-OnAirCanonicalScenes -Scenes $saved.Scenes
+        $change = Resolve-BridgeCinegyLayerState -Layer 7 -TrackedRecord $script:OnAir[7] -Status @{ Success=$true; IsOnAir=$false }
+        $change.Change.MadarShowName | Should -Be 'سالم'
+        Set-OnAirShownRecord -Layer 7 -Record @{ Key='Urgent'; At=(Get-Date); UserId=31 }
+        Get-JsonProp $script:OnAirScenes[0] 'MadarShowName' | Should -BeNullOrEmpty
+    }
     It 'carries the authenticated integration name only on events from that command and actor' {
         $previousChannel = $script:WebChannel
         $script:WebChannel = @{}

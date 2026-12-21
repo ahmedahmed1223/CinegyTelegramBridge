@@ -1035,6 +1035,10 @@ function Add-MojazSchedule {
         LastError = ''
         NoticedAt = $null
     }
+    if ($FromWeb) {
+        $scheduler = Get-WebIntegrationOperatorName -Actor $UserId
+        if ($scheduler) { Set-JsonProp $schedule 'MadarSchedulerName' $scheduler }
+    }
     return (Save-MojazSchedules -Schedules @(@($script:MojazSchedules) + $schedule))
 }
 
@@ -1287,7 +1291,10 @@ function Update-MojazScheduleQueue {
     # the schedule record alone and die with it, so nothing could answer "did
     # last night's bulletin actually start, and how late?" after the fact.
     $start = @{ ChatId = [long]$next.ChatId; UserId = [long]$next.CreatedBy; ScheduleId = $scheduleId; Force = $true }
-    if ((Get-JsonProp $next 'Source') -eq 'web') { $start.Bulletin = $bulletinForLog }
+    if ((Get-JsonProp $next 'Source') -eq 'web') {
+        $start.Bulletin = $bulletinForLog
+        $start.ScheduledOperatorName = [string](Get-JsonProp $next 'MadarSchedulerName')
+    }
     else { $script:MojazSelections[[string]$next.ChatId] = [string]$next.BulletinId }
     if (-not (Start-MojazPlayback @start)) {
         Set-MojazScheduleStatus -ScheduleId $scheduleId -Status 'failed' -Fields @{ LastError = 'playback_start_failed' } | Out-Null

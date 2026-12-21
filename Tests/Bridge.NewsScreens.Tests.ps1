@@ -108,6 +108,29 @@ Describe 'News ticker management' {
         $second.Error | Should -Match '101'
     }
 
+    It 'uses the saved Madar scheduler after restart and drops the name on cancellation or replacement' {
+        Mock Get-NewsPublishNoticeAudience { @(202) }
+        Mock Get-WebIntegrationOperatorName { 'سلمى · مدار' }
+        Start-NewsTickerDraft -ChatId 101 -UserId 101 | Out-Null
+        $at = [datetimeoffset]::Now.AddHours(1)
+        Set-NewsPublishAt -UserId 101 -At $at | Should -BeTrue
+        Clear-NewsPublishAt -UserId 101 | Should -BeTrue
+        (Get-Content -LiteralPath $script:newsDraftFile -Raw) | Should -Not -Match 'سلمى'
+        Set-NewsPublishAt -UserId 101 -At $at | Should -BeTrue
+        Mock Get-WebIntegrationOperatorName { '' }
+        Set-NewsPublishAt -UserId 101 -At $at.AddMinutes(1) | Should -BeTrue
+        (Get-Content -LiteralPath $script:newsDraftFile -Raw) | Should -Not -Match 'سلمى'
+        Mock Get-WebIntegrationOperatorName { 'علي · مدار' }
+        Set-NewsPublishAt -UserId 101 -At $at | Should -BeTrue
+        $script:NewsTickerDraft = $null
+        Import-NewsTickerDraft
+        Mock Get-WebIntegrationOperatorName { 'شخص آخر' }
+        (Publish-NewsTickerDraft -UserId 101 -Source scheduled).Success | Should -BeTrue
+        Should -Invoke Send-TelegramMessage -Times 1 -Exactly -ParameterFilter {
+            $ChatId -eq 202 -and $Text -match 'جَدول التشغيل في مدار: علي' -and $Text -notmatch 'شخص آخر|يدويًا|علي · مدار'
+        }
+    }
+
     It 'keeps manual changes in the draft until reviewed publish' {
         $before = (Get-FileHash $script:NewsLivePath -Algorithm SHA256).Hash
         Start-NewsTickerDraft -ChatId 101 -UserId 101 | Out-Null
@@ -444,6 +467,19 @@ Describe 'Manual news publish notifications' {
 
     AfterEach {
         $config.Settings | Add-Member -NotePropertyName 'NewsPublishNotifyScope' -NotePropertyValue $script:OriginalPublishNotifyScope -Force
+    }
+
+    It 'uses the Madar publisher for immediate publishing and the confirmed actor of a deferred sheet import' {
+        Mock Get-WebIntegrationOperatorName { 'ليلى · مدار' }
+        Send-NewsPublishNotice -UserId 101 -ItemCount 2
+        Should -Invoke Send-TelegramMessage -Times 1 -Exactly -ParameterFilter {
+            $ChatId -eq 202 -and $Text -match 'ليلى · مدار' -and $Text -notmatch 'المشغّل'
+        }
+        $summary = @{ Added=1; Removed=0; Total=2 }
+        Get-NewsSheetNoticeText -Summary $summary -Trigger manual -UserId 101 -SheetOperatorName 'علي · مدار' |
+            Should -Match 'علي · مدار'
+        Get-NewsSheetNoticeText -Summary $summary -Trigger auto -UserId 101 -SheetOperatorName 'علي · مدار' |
+            Should -Not -Match 'علي|ليلى'
     }
 
     It 'notifies administrators by default and does not duplicate the publisher result' {

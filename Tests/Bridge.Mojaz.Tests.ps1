@@ -228,6 +228,20 @@ Describe 'Playing a bulletin' {
     }
     AfterAll { $script:MojazPlayback = $null }
 
+    It 'credits the Madar starter only on automatic bulletin exit, never on another manual stop' {
+        Mock Get-WebIntegrationOperatorName { 'ليلى · مدار' }
+        Start-MojazPlayback -ChatId 100 -UserId 101 | Should -BeTrue
+        Mock Get-WebIntegrationOperatorName { '' }
+        Stop-MojazPlayback -Quiet | Should -BeTrue
+        Should -Invoke Invoke-ExitLayer -Times 1 -Exactly -ParameterFilter {
+            $AutomaticOperatorName -eq 'ليلى · مدار' -and $AutomaticRole -eq 'started'
+        }
+        Mock Get-WebIntegrationOperatorName { 'ليلى · مدار' }
+        Start-MojazPlayback -ChatId 100 -UserId 101 | Should -BeTrue
+        Stop-MojazPlayback -ChatId 102 -UserId 102 -Quiet | Should -BeTrue
+        Should -Invoke Invoke-ExitLayer -Times 1 -Exactly -ParameterFilter { $UserId -eq 102 -and -not $AutomaticOperatorName }
+    }
+
     It 'shows the first row and gives it the entrance animation on top of its dwell' {
         $config.Settings | Add-Member -NotePropertyName 'MojazIntroExtraFrames' -NotePropertyValue 50 -Force
 
@@ -1437,6 +1451,25 @@ Describe 'The urgent and the bulletin, and which one yields' {
         Start-MojazPlayback -ChatId 100 -UserId 101 -Force | Should -BeTrue
     }
 
+    It 'retains only the Madar scheduler through queue delay and the automatic bulletin exit' {
+        Mock Test-Authorized { $true }
+        Mock Get-CinegyLayerStartedAtUtc { $null }
+        Mock Get-WebIntegrationOperatorName { 'علي · مدار' }
+        $now = [datetimeoffset]'2026-09-02T09:00:00+03:00'
+        Add-MojazSchedule -BulletinId $script:MojazLibrary.Bulletins[0].Id -ScheduledAt $now -ChatId 101 -UserId 101 -FromWeb | Should -BeTrue
+        Mock Get-WebIntegrationOperatorName { 'شخص آخر' }
+        $script:OnAir = @{ 7 = [pscustomobject]@{ Key = 'Urgent' } }
+        Update-MojazScheduleQueue -Now $now.AddMinutes(1)
+        $script:MojazSchedules[0].Status | Should -Be 'queued'
+        $script:OnAir = @{}
+        Update-MojazScheduleQueue -Now $now.AddMinutes(2)
+        Should -Invoke Invoke-ShowTemplateResult -Times 1 -Exactly -ParameterFilter { $ScheduledOperatorName -eq 'علي · مدار' }
+        Stop-MojazPlayback -Quiet | Should -BeTrue
+        Should -Invoke Invoke-ExitLayer -Times 1 -Exactly -ParameterFilter {
+            $AutomaticOperatorName -eq 'علي · مدار' -and $AutomaticRole -eq 'scheduled'
+        }
+    }
+
     It 'books a bulletin that agreed to wait, and holds it while the urgent is up' {
         $script:OnAir = @{ 7 = [pscustomobject]@{ Key = 'Urgent' } }
 
@@ -1527,6 +1560,21 @@ Describe 'The strip stands down for the bulletin and comes back after it' {
         # One settings object for the suite: put it back rather than leaving
         # it on for whatever runs next.
         $config.Settings | Add-Member -NotePropertyName 'MojazHidesTicker' -NotePropertyValue $false -Force
+    }
+
+    It 'credits the bulletin starter on automatic strip exit and later return even if another person stops the bulletin' {
+        Mock Get-WebIntegrationOperatorName { 'ريم · مدار' }
+        Start-MojazPlayback -ChatId 100 -UserId 101 -Force | Should -BeTrue
+        Should -Invoke Invoke-ExitLayer -Times 1 -Exactly -ParameterFilter {
+            $Layer -eq 8 -and $AutomaticRole -eq 'bulletinStart' -and $AutomaticOperatorName -eq 'ريم · مدار'
+        }
+        Mock Get-WebIntegrationOperatorName { 'موظف آخر' }
+        Stop-MojazPlayback -ChatId 102 -UserId 102 -Quiet | Out-Null
+        $script:MojazTickerReturn.At = (Get-Date).AddSeconds(-1)
+        Update-MojazTickerReturn
+        Should -Invoke Invoke-ShowTemplateResult -Times 1 -Exactly -ParameterFilter {
+            $Key -eq 'News-Ticker' -and $ScheduledOperatorRole -eq 'bulletinStart' -and $ScheduledOperatorName -eq 'ريم · مدار'
+        }
     }
 
     It 'takes the strip off as the bulletin goes up, and leaves the logo alone' {
@@ -1864,6 +1912,21 @@ Describe 'A bulletin that was on air when the bridge restarted' {
         Should -Invoke Invoke-ExitLayer -Times 0 -Exactly
         Should -Invoke Request-MojazTickerReturn -Times 0 -Exactly
         Test-Path -LiteralPath (Get-MojazPlaybackFile) | Should -BeFalse
+    }
+
+    It 'keeps the Madar scheduler on a restored run until its verified automatic exit' {
+        Mock Set-MojazScheduleStatus { $true }
+        $now = [datetime]'2026-01-02T12:00:00Z'
+        Write-TestPlaybackState -StartedAt $now.AddSeconds(-50)
+        Restore-MojazPlayback -Now $now | Should -BeTrue
+        $script:MojazPlayback.MadarOperatorName = 'ليلى · مدار'
+        $script:MojazPlayback.ScheduleId = 'test-schedule'
+        Save-MojazPlaybackState | Should -BeTrue
+        $script:MojazPlayback = $null
+        Restore-MojazPlayback -Now $now.AddSeconds(45) | Should -BeTrue
+        Should -Invoke Invoke-ExitLayer -Times 1 -Exactly -ParameterFilter {
+            $ExpectedLayerStamp -eq 'active:restored' -and $AutomaticOperatorName -eq 'ليلى · مدار' -and $AutomaticRole -eq 'scheduled'
+        }
     }
 
     It 'uses the supplied recovery time with the engine start and accepts normalized identity' {

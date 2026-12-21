@@ -2692,7 +2692,8 @@ function Start-WebTickerSheetRequest {
     $transfer = Start-NewsSheetCsvDownload -Url $admission.Url -TimeoutSeconds ([math]::Min(8, (Get-SettingInt 'NewsSheetTimeoutSeconds' 1))) `
         -MaxBytes $admission.ByteLimit
     if ($transfer.Error) { return @{ ok = $false; error = 'ticker_sheet_unavailable' } }
-    $script:WebTickerSheetRequest = @{ Entry = $Entry; Arguments = $arguments; Transfer = $transfer; Admission = $admission }
+    $script:WebTickerSheetRequest = @{ Entry = $Entry; Arguments = $arguments; Transfer = $transfer; Admission = $admission
+        OperatorName = Get-WebIntegrationOperatorName -Actor $admission.Actor }
 }
 
 function Stop-WebTickerSheetRequest {
@@ -2721,10 +2722,11 @@ function Update-WebTickerSheetRequest {
         $download = Receive-NewsSheetCsvDownload -Transfer $pending.Transfer
         $admission = Get-WebTickerSheetAdmission -Arguments $pending.Arguments
         if (-not $admission.ok) { $answer = $admission }
-        elseif ($admission.Url -cne $pending.Admission.Url -or $admission.ByteLimit -ne $pending.Admission.ByteLimit) {
+        elseif ($admission.Actor -ne $pending.Admission.Actor -or $admission.Url -cne $pending.Admission.Url -or $admission.ByteLimit -ne $pending.Admission.ByteLimit) {
             $answer = @{ ok = $false; error = 'ticker_sheet_stale' }
         }
         else {
+            $admission.OperatorName = Get-JsonProp $pending 'OperatorName'
             $answer = Invoke-WebTickerSheet -Admission $admission -Arguments $pending.Arguments -Download $download -Deadline $pending.Entry.Deadline
         }
     }
@@ -2782,7 +2784,7 @@ function Invoke-WebTickerSheet {
     }
     else {
         $plan = @{ Path = $path; ExpectedHash = $current.Hash; Limits = $limits; Preview = @{ items = $parsed.Items; cancelsSchedule = $scheduled } }
-        $outcome = Invoke-NewsTickerReviewedPublish -Plan $plan -Actor $actor -SheetSummary $summary
+        $outcome = Invoke-NewsTickerReviewedPublish -Plan $plan -Actor $actor -SheetSummary $summary -SheetOperatorName ([string](Get-JsonProp $Admission 'OperatorName'))
         if ($outcome) {
             $failure = switch ($outcome) {
                 'ticker_backup_stale' { 'ticker_sheet_stale' }

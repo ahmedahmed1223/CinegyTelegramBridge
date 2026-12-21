@@ -40,6 +40,7 @@ function Save-UrgentRunState {
         StartedAt = [string]$run.StartedAt
         ChatId = [long]$run.ChatId
         UserId = [long]$run.UserId
+        MadarRunName = [string](Get-JsonProp $run 'MadarRunName')
         Step = [int]$run.Step
         Steps = @($run.Steps)
         ExitAtSeconds = [double]$run.ExitAtSeconds
@@ -297,6 +298,7 @@ function Start-UrgentBoardRun {
         Layer = Get-JsonProp $template 'Layer'
         ChatId = $ChatId
         UserId = $UserId
+        MadarRunName = Get-WebIntegrationOperatorName -Actor $UserId
         Clock = [System.Diagnostics.Stopwatch]::StartNew()
         ClockOffset = 0.0
         Steps = $steps
@@ -374,7 +376,8 @@ function Stop-UrgentBoardRun {
             $template = Get-UrgentTemplate
             if ($template) {
                 # -System: board teardown, not an operator asking to leave.
-                $exited = Invoke-ExitLayer -Layer ([int]$template.Layer) -ChatId $chat -UserId $user -System
+                $automaticName = if ($UserId -eq 0 -and $ChatId -eq 0) { [string](Get-JsonProp $run 'MadarRunName') } else { '' }
+                $exited = Invoke-ExitLayer -Layer ([int]$template.Layer) -ChatId $chat -UserId $user -System -AutomaticOperatorName $automaticName -AutomaticRole started
             }
         }
         catch {
@@ -794,6 +797,7 @@ function Restore-UrgentBoardRun {
         Step = $step
         ChatId = [long](Get-JsonProp $state 'ChatId')
         UserId = [long](Get-JsonProp $state 'UserId')
+        MadarRunName = [string](Get-JsonProp $state 'MadarRunName')
         Clock = [System.Diagnostics.Stopwatch]::StartNew()
         # The stopwatch starts at zero now, so the elapsed time before the
         # restart is carried as an offset rather than pretended away.

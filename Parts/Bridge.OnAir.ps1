@@ -65,6 +65,7 @@ function Sync-OnAirProjection {
         $parsedAt = [datetime]::MinValue
         if ([datetime]::TryParse([string]$scene.At, [ref]$parsedAt)) { $at = $parsedAt }
         $script:OnAir[$layer] = @{ Key = [string]$scene.Key; At = $at; UserId = [long]$scene.UserId; ActiveId = [string]$scene.ActiveId; ActiveIdConfirmed = [bool](Get-JsonProp $scene 'ActiveIdConfirmed'); Source = [string]$scene.Source }
+        $script:OnAir[$layer].MadarShowName = [string](Get-JsonProp $scene 'MadarShowName')
     }
 }
 
@@ -79,12 +80,15 @@ function New-OnAirLayerScene {
     param([int]$Layer, $Record)
     $atValue = Get-JsonProp $Record 'At'
     $at = if ($atValue -is [datetime]) { $atValue.ToString('o') } elseif ($atValue) { [string]$atValue } else { (Get-Date).ToString('o') }
-    return [pscustomobject]@{
+    $scene = [pscustomobject]@{
         SceneId = "scene-$([guid]::NewGuid().ToString('N'))"; Layer = $Layer; Key = [string](Get-JsonProp $Record 'Key')
         At = $at; UserId = [long](Get-JsonProp $Record 'UserId'); ChatId = [long](Get-JsonProp $Record 'ChatId')
         ActiveId = [string](Get-JsonProp $Record 'ActiveId'); ActiveIdConfirmed = [bool](Get-JsonProp $Record 'ActiveIdConfirmed'); Source = if (Get-JsonProp $Record 'Source') { [string](Get-JsonProp $Record 'Source') } else { 'bridge' }
         TemplatePath = [string](Get-JsonProp $Record 'TemplatePath'); LastVerifiedAtUtc = [string](Get-JsonProp $Record 'LastVerifiedAtUtc')
     }
+    $label = [string](Get-JsonProp $Record 'MadarShowName')
+    if ($scene.UserId -gt 0 -and $label) { Set-JsonProp $scene 'MadarShowName' $label }
+    return $scene
 }
 
 function Set-OnAirLayerRecord {
@@ -129,6 +133,8 @@ function Set-OnAirShownRecord {
     $hasLayerCatalogue = $null -ne $script:OnAirScenes -and
         @($script:OnAirScenes | Where-Object { [int]$_.Layer -eq $Layer }).Count -gt 0
     if ([string](Get-Setting 'SceneMode') -eq 'Multi' -and $hasLayerCatalogue) {
+        $primary = $script:OnAirScenes | Where-Object { [int]$_.Layer -eq $Layer } | Select-Object -First 1
+        Set-JsonProp $primary 'MadarShowName' ([string](Get-JsonProp $Record 'MadarShowName'))
         Update-OnAirLayerRecord -Layer $Layer -Record $Record
         return
     }
@@ -851,6 +857,6 @@ function Send-OutsideEndRoomNotice {
         $shownAt = Get-JsonProp $change 'ShownAt'
         $since = if ($shownAt -is [datetime]) { $shownAt } else { $null }
         Send-TemplateAirNotice -Key ([string]$change.TemplateKey) -Layer ([int]$change.Layer) `
-            -ActorChatId $showUserId -Action hide -OnAirSince $since -EndedOutside | Out-Null
+            -ActorChatId $showUserId -Action hide -OnAirSince $since -EndedOutside -ShownByMadar ([string](Get-JsonProp $change 'MadarShowName')) | Out-Null
     }
 }

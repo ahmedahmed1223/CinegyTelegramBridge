@@ -66,6 +66,7 @@ function Resolve-BridgeCinegyLayerState {
             $change=[pscustomobject]@{
                 Layer=$Layer;TemplateKey=[string](Get-CinegyStateProperty $TrackedRecord Key)
                 ShowUserId=[long](Get-CinegyStateProperty $TrackedRecord UserId);ShownAt=(Get-CinegyStateProperty $TrackedRecord At)
+                MadarShowName=[string](Get-CinegyStateProperty $TrackedRecord MadarShowName)
                 ExpectedActiveId=[string](Get-CinegyStateProperty $TrackedRecord ActiveId)
                 ActualActiveId=[string](Get-CinegyStateProperty $Status ActiveId)
                 ActualActiveName=[string](Get-CinegyStateProperty $Status ActiveName)

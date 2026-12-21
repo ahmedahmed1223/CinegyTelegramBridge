@@ -188,7 +188,10 @@ function Send-TemplateAirNotice {
         # asked in the chat.
         [switch]$EndedOutside,
         [switch]$ConfirmedManualUrgent,
-        [switch]$IncludeActor
+        [switch]$IncludeActor,
+        [string]$AutomaticOperatorName = '',
+        [ValidateSet('timer','started','scheduled','bulletinStart','bulletinSchedule')][string]$AutomaticRole = 'timer',
+        [string]$ShownByMadar = ''
     )
     # Before the audience and duplicate gates: those decide who hears about
     # it, this keeps every open urgent board truthful whoever hears.
@@ -220,9 +223,18 @@ function Send-TemplateAirNotice {
     else {
         $lines.Add($(if ($AutoHideSeconds -gt 0) { (T 'air.autoHideAfter' $(Format-DurationSeconds -Seconds $AutoHideSeconds)) } else { (T 'air.staysUntilHidden') }))
     }
-    $integrationName = Get-WebIntegrationOperatorName -Actor $ActorChatId
-    if ($integrationName) { $lines.Add("👤 $(ConvertTo-TelegramHtmlText $integrationName)") }
-    elseif ($ActorName) { $lines.Add("👤 $(ConvertTo-TelegramHtmlText $ActorName)") }
+    # A timer or a receiver observation has no current human operator. Bind the
+    # original credit to the actual scene/job, never to the last station user.
+    $integrationName = if (-not $EndedOutside -and -not $AutomaticOperatorName) { Get-WebIntegrationOperatorName -Actor $ActorChatId }
+    if ($AutomaticOperatorName -and -not $EndedOutside) {
+        $lines.Add((T 'air.automaticOperation'))
+        $lines.Add((Format-MadarOperatorNotice -Name $AutomaticOperatorName -Role $AutomaticRole))
+    }
+    elseif ($integrationName) { $lines.Add((Format-MadarOperatorNotice -Name $integrationName)) }
+    elseif ($ActorName -and -not $EndedOutside) { $lines.Add("👤 $(ConvertTo-TelegramHtmlText $ActorName)") }
+    if ($Action -eq 'hide' -and $ShownByMadar -and $ShownByMadar -cne $integrationName -and $ShownByMadar -cne $AutomaticOperatorName) {
+        $lines.Add((Format-MadarOperatorNotice -Name $ShownByMadar -Role show))
+    }
     $text = $lines -join "`n"
     $markup = Get-AirNoticeMuteKeyboard
     # $delivered, not $sent: a mock in a test can resolve a bare name up the
@@ -767,6 +779,8 @@ function Invoke-ShowTemplateResult {
         [string]$ExpectedTemplatePath = '',
         [switch]$RequireEventIdentity,
         [switch]$ManualUrgent,
+        [string]$ScheduledOperatorName = '',
+        [ValidateSet('scheduled','bulletinStart','bulletinSchedule')][string]$ScheduledOperatorRole = 'scheduled',
         [hashtable]$VariableTypes = @{},
         [switch]$SkipPostboxWrites,
         [switch]$ReviewedRollback,
@@ -1083,7 +1097,11 @@ function Invoke-ShowTemplateResult {
             $script:LastWebTemplateText[$Key] = @{ Values=$publicValues; Path=$template.Path; Layer=$template.Layer }
         }
         $script:MissingGraphicState.Remove($Key) | Out-Null
+        $madarShowName = if ($ScheduledOperatorRole -eq 'scheduled') {
+            if ($ScheduledOperatorName) { $ScheduledOperatorName } else { Get-WebIntegrationOperatorName -Actor $UserId }
+        }
         Set-OnAirShownRecord -Layer ([int]$template.Layer) -Record @{
+            MadarShowName = $madarShowName
             Key = $Key; At = (Get-Date); UserId = $UserId; ActiveId = $activeId
             ActiveIdConfirmed = $activeIdConfirmed
             # The copy travels with the record so that taking it off air can
@@ -1107,7 +1125,7 @@ function Invoke-ShowTemplateResult {
         if (-not $ManualUrgent) {
             Send-TemplateAirNotice -Key $Key -Layer ([int]$template.Layer) -ActorChatId $ChatId `
                 -ActorName $actor -Copy (Format-OnAirScreenCopy -Key $Key -Variables $publicValues) `
-                -AutoHideSeconds $AutoHideSeconds | Out-Null
+                -AutoHideSeconds $AutoHideSeconds -AutomaticOperatorName $ScheduledOperatorName -AutomaticRole $ScheduledOperatorRole | Out-Null
         }
 
         # Belt and braces: also write the values through the postbox, which is

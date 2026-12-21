@@ -173,6 +173,7 @@ function Save-AutoHideQueue {
                     At          = $at.ToString('o')
                     ChatId      = [long](Get-JsonProp $_ 'ChatId')
                     UserId      = [long](Get-JsonProp $_ 'UserId')
+                    MadarTimerName = [string](Get-JsonProp $_ 'MadarTimerName')
                     TemplateKey = [string](Get-JsonProp $_ 'TemplateKey')
                     ActiveId    = [string](Get-JsonProp $_ 'ActiveId')
                     ActiveIdConfirmed = [bool](Get-JsonProp $_ 'ActiveIdConfirmed')
@@ -217,6 +218,7 @@ function Import-AutoHideQueue {
                     At          = $at
                     ChatId      = [long](Get-JsonProp $raw 'ChatId')
                     UserId      = [long](Get-JsonProp $raw 'UserId')
+                    MadarTimerName = [string](Get-JsonProp $raw 'MadarTimerName')
                     TemplateKey = [string](Get-JsonProp $raw 'TemplateKey')
                     ActiveId    = [string](Get-JsonProp $raw 'ActiveId')
                     ActiveIdConfirmed = [bool](Get-JsonProp $raw 'ActiveIdConfirmed')
@@ -303,6 +305,7 @@ function Set-AutoHideTimer {
             At          = $deadline
             ChatId      = $ChatId
             UserId      = $UserId
+            MadarTimerName = Get-WebIntegrationOperatorName -Actor $UserId
             TemplateKey = $TemplateKey
             ActiveId    = $ActiveId
             ActiveIdConfirmed = $ActiveIdConfirmed
@@ -404,6 +407,7 @@ function Request-TemplateAirLimitNow {
     if ($deadline -ge [datetimeoffset]$timer.At) { return $false }
     $previous = $timer.Clone()
     $timer.Stage = 'hide'; $timer.At = $deadline
+    $timer.Remove('MadarTimerName')
     if (-not (Save-AutoHideQueue)) {
         $timer.Clear(); foreach ($key in $previous.Keys) { $timer[$key] = $previous[$key] }
         Send-TelegramMessage -ChatId $ChatId -Text (T 'tick.shortenSaveFailed')
@@ -442,6 +446,7 @@ function Invoke-TemplateAirExtensionReply {
             $timer.Stage = 'extended'; $timer.ExtensionUsed = $true; $timer.At = $Now.AddSeconds($seconds)
         }
     }
+    if ($action -in @('hide','extend','confirm')) { $timer.Remove('MadarTimerName') }
     if (-not (Save-AutoHideQueue)) {
         $timer.Clear(); foreach ($key in $previous.Keys) { $timer[$key] = $previous[$key] }
         Send-TelegramMessage -ChatId $ChatId -Text (T 'tick.choiceSaveFailed')
@@ -549,6 +554,7 @@ function Update-AutoHideQueue {
                     $reviewedTarget.ExpectedLayerStamp = "active:$(([string]$item.ActiveId).Trim().Trim('{', '}').ToLowerInvariant())"
                 }
                 $timerActor = @{ Layer = [int]$item.Layer; ChatId = [long]$item.ChatId; UserId = [long]$item.UserId; Quiet = $true; System = $true }
+                $timerActor.AutomaticOperatorName = [string](Get-JsonProp $item 'MadarTimerName')
                 if ($exitScene) {
                     $reviewedTarget.Deadline = [Diagnostics.Stopwatch]::GetTimestamp() + 10 * [Diagnostics.Stopwatch]::Frequency
                     if (-not (Invoke-ExitLayer @reviewedTarget @timerActor)) { throw 'Exit not confirmed' }

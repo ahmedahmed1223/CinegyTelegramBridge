@@ -70,7 +70,7 @@ function Sync-OnAirProjection {
 }
 
 function Set-OnAirCanonicalScenes {
-    param([Parameter(Mandatory)][object[]]$Scenes)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Scenes)
     $script:OnAirScenes = [System.Collections.Generic.List[object]]::new()
     foreach ($scene in $Scenes) { $script:OnAirScenes.Add($scene) }
     Sync-OnAirProjection
@@ -121,6 +121,29 @@ function Update-OnAirLayerRecord {
     }
     foreach ($candidate in @($script:OnAirScenes | Where-Object { [int]$_.Layer -eq $Layer })) {
         if (-not [object]::ReferenceEquals($candidate, $scene)) { $candidate.ActiveId = '' }
+    }
+    $prev = if ($script:OnAir.ContainsKey($Layer)) { $script:OnAir[$Layer] } else { $null }
+    if ($prev -and (Get-JsonProp $prev 'ScreenCopy')) {
+        $prevCopy = [string](Get-JsonProp $prev 'ScreenCopy')
+        $newCopy = Get-JsonProp $Record 'ScreenCopy'
+        $prevKey = [string](Get-JsonProp $prev 'Key')
+        $newKey = [string](Get-JsonProp $Record 'Key')
+        $prevAt = Get-JsonProp $prev 'At'
+        $newAt = Get-JsonProp $Record 'At'
+        if ($prevAt -is [datetime]) { $prevAt = $prevAt.ToString('o') }
+        if ($newAt -is [datetime]) { $newAt = $newAt.ToString('o') }
+        $prevId = ([string](Get-JsonProp $prev 'ActiveId')).Trim().Trim('{}')
+        $newId = ([string](Get-JsonProp $Record 'ActiveId')).Trim().Trim('{}')
+        # A layer can host several successive headlines with the same template.
+        $sameScene = $prevKey -and $newKey -ceq $prevKey -and $prevAt -and $newAt -ceq $prevAt -and
+            (-not $prevId -or $prevId -eq $newId)
+        if ($sameScene -and $null -eq $newCopy) {
+            Set-JsonProp $Record 'ScreenCopy' $prevCopy
+        }
+        elseif (-not $sameScene -and $newCopy -ceq $prevCopy) {
+            # Reconciliation clones the old record before changing its ID.
+            Remove-JsonProp $Record 'ScreenCopy'
+        }
     }
     $script:OnAir[$Layer] = $Record
 }

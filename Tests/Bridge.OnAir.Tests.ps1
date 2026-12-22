@@ -8,6 +8,35 @@
 
 . (Join-Path $PSScriptRoot 'Bridge.TestContext.ps1')
 
+Describe 'Newsroom urgent monitoring contract' {
+    It 'can restore a valid snapshot with no scenes' {
+        Set-OnAirLayerRecord -Layer 7 -Record @{ Key = 'Urgent'; At = (Get-Date) }
+        Set-OnAirCanonicalScenes -Scenes @()
+        $script:OnAir.Count | Should -Be 0
+    }
+
+    It 'retains the text only on a metadata refresh for the same scene' {
+        $time = Get-Date
+        Set-OnAirLayerRecord -Layer 7 -Record @{ Key = 'Urgent'; At = $time; ScreenCopy = 'first' }
+        Update-OnAirLayerRecord -Layer 7 -Record @{ Key = 'Urgent'; At = $time.ToString('o'); ActiveId = 'A' }
+        $script:OnAir[7].ScreenCopy | Should -BeExactly 'first'
+        Update-OnAirLayerRecord -Layer 7 -Record @{ Key = 'Urgent'; At = $time.AddSeconds(1); ActiveId = 'B' }
+        Get-JsonProp $script:OnAir[7] 'ScreenCopy' | Should -BeNullOrEmpty
+    }
+
+    It 'drops copied text when reconciliation replaces a confirmed engine identity' {
+        $time = Get-Date
+        $record = @{ Key = 'Urgent'; At = $time; ActiveId = 'A'; ActiveIdConfirmed = $true; ScreenCopy = 'first' }
+        Set-OnAirLayerRecord -Layer 7 -Record $record
+        $decision = Resolve-BridgeCinegyLayerState -Layer 7 -TrackedRecord $record -Status @{
+            Success = $true; IsOnAir = $true; ActiveId = 'B'; ActiveTemplateName = 'Urgent'
+        }
+        $decision.Action | Should -Be 'update'
+        Update-OnAirLayerRecord -Layer 7 -Record $decision.Record
+        Get-JsonProp $script:OnAir[7] 'ScreenCopy' | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Safe in-memory layer rollback' {
     BeforeEach {
         $config.Settings.EnableSafeRollback=$true
@@ -459,7 +488,7 @@ Describe 'SHOW identity tracking' {
         }
         Update-AutoHideQueue -Now $timer.At
         Should -Invoke Invoke-HideLayer -Exactly -Times $ExpectedHide -ParameterFilter {
-            $Layer -eq 4 -and $ReviewedTimer -and $ExpectedDevicePath -eq 'gfx_4' -and
+            $Layer -eq 4 -and $ReviewedTimer -and $RequireConsistentIdentity -and $ExpectedDevicePath -eq 'gfx_4' -and
             $ExpectedLayerStamp -ceq 'active:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' -and
             $ExpectedLayerStartedAtTicks -eq $script:TimedUrgentShowAt.Ticks
         }

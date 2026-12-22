@@ -1,6 +1,35 @@
 #requires -Version 7
 . (Join-Path $PSScriptRoot 'Bridge.TestContext.ps1')
 
+Describe 'Newsroom urgent monitoring contract' {
+    BeforeEach {
+        Mock Test-Authorized { $true }
+        Mock Test-TemplateAccess { @{ Allowed = $true } }
+        Mock Get-UrgentTemplate { @{ Layer = 7; Key = 'Urgent' } }
+        Mock Get-WebStatusSnapshot {
+            @{ layers = @(
+                @{ layer = 7; key = 'Ticker'; text = 'other' }
+                @{ layer = 6; key = 'Urgent'; text = 'other layer' }
+                @{ layer = 7; key = 'Urgent'; text = 'current headline' }
+            ); cinegy = @{ lastReadAt = 1; freshUntil = 99 } }
+        }
+    }
+
+    It 'routes urgent.on-air to the configured layer and template without a manual run' {
+        $result = Invoke-WebChannelOperation -Request @{ op = 'urgent.on-air'; args = @{ actor = 4321 } }
+        $result.ok | Should -BeTrue
+        $result.data.tracked.text | Should -BeExactly 'current headline'
+        $result.data.freshUntil | Should -Be 99
+    }
+
+    It 'denies urgent monitoring before reading a snapshot without template access' {
+        Mock Test-TemplateAccess { @{ Allowed = $false } }
+        $result = Invoke-WebChannelOperation -Request @{ op = 'urgent.on-air'; args = @{ actor = 4321 } }
+        $result.error | Should -Be 'forbidden'
+        Should -Invoke Get-WebStatusSnapshot -Exactly -Times 0
+    }
+}
+
 Describe 'Browser air events' {
     It 'separates manual removal, scheduled operation, and unexpected ends with no cross-command attribution' {
         Mock Get-TemplateNotifyScope { 'all' }

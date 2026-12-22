@@ -409,6 +409,64 @@ Describe 'SHOW identity tracking' {
         } finally { Remove-Variable AnonymousShowFixture -Scope Script }
     }
 
+    It 'honors the urgent row timer only for the correlated scene (<DetailsMatch>, <Replacement>)' -TestCases @(
+        @{ DetailsMatch = $true;  Replacement = $false; ExpectedHide = 1 }
+        @{ DetailsMatch = $true;  Replacement = $true;  ExpectedHide = 0 }
+        @{ DetailsMatch = $false; Replacement = $false; ExpectedHide = 0 }
+    ) {
+        param($DetailsMatch, $Replacement, $ExpectedHide)
+        $script:TimedUrgentShowAt = $null
+        $script:TimedUrgentActiveId = '{bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}'
+        $script:TimedUrgentDetailId = if ($DetailsMatch) { $script:TimedUrgentActiveId } else { '{cccccccc-cccc-cccc-cccc-cccccccccccc}' }
+        Mock Get-Setting { $true } -ParameterFilter { $Name -eq 'WebAccessEnabled' }
+        Mock Get-Setting { 'Single' } -ParameterFilter { $Name -eq 'SceneMode' }
+        Mock Get-WebRollbackDirectDevice { '4' }
+        Mock Save-AutoHideQueue { $true }
+        Mock Show-TitlerTemplate {
+            $script:TimedUrgentShowAt = [datetime]::UtcNow
+            @{ Success = $true; EventId = '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}'; Xml = '<Request/>' }
+        }
+        Mock Get-TitlerLayerStatus {
+            if (-not $script:TimedUrgentShowAt) { return @{ Success = $true; IsOnAir = $false; ActiveId = '' } }
+            return @{
+                Success = $true; IsOnAir = $true; ActiveId = $script:TimedUrgentActiveId
+                ActiveXml = "<Item Id='$($script:TimedUrgentDetailId)' ScheduledAt=""$($script:TimedUrgentShowAt.ToString('o'))""/>"
+            }
+        }
+        Mock Invoke-HideLayer { $true }
+        Mock Invoke-ExitLayer { throw 'The row timer promises HIDE, not an EXIT animation.' }
+
+        $result = Invoke-ShowTemplateResult -Key 'urgent' -ChatId 10 -UserId 20 -AutoHideSeconds 15 -RequireEventIdentity -ManualUrgent
+        $result.Success | Should -BeTrue
+        $result.EventIdentityConfirmed | Should -BeFalse
+        [bool](Get-JsonProp $script:LastSuccessfulLayerShows[4] 'WebTextIdentity') | Should -Be $DetailsMatch
+        $result.AutoHideArmed | Should -Be $DetailsMatch
+        if (-not $DetailsMatch) {
+            $script:AutoHideQueue.Count | Should -Be 0
+            Should -Invoke Invoke-HideLayer -Exactly -Times 0
+            return
+        }
+        $script:AutoHideQueue.Count | Should -Be 1
+        $timer = $script:AutoHideQueue[0]
+        $timer.ActiveId | Should -Be $script:TimedUrgentActiveId
+        $timer.ExpectedLayerStartedAtTicks | Should -Be $script:TimedUrgentShowAt.Ticks
+        $timer.ExpectedDevicePath | Should -Be 'gfx_4'
+        Update-AutoHideQueue -Now ($timer.At.AddSeconds(-1))
+        Should -Invoke Invoke-HideLayer -Exactly -Times 0
+        if ($Replacement) {
+            $script:TimedUrgentActiveId = '{dddddddd-dddd-dddd-dddd-dddddddddddd}'
+            $script:TimedUrgentDetailId = $script:TimedUrgentActiveId
+        }
+        Update-AutoHideQueue -Now $timer.At
+        Should -Invoke Invoke-HideLayer -Exactly -Times $ExpectedHide -ParameterFilter {
+            $Layer -eq 4 -and $ReviewedTimer -and $ExpectedDevicePath -eq 'gfx_4' -and
+            $ExpectedLayerStamp -ceq 'active:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' -and
+            $ExpectedLayerStartedAtTicks -eq $script:TimedUrgentShowAt.Ticks
+        }
+        Should -Invoke Invoke-HideLayer -Exactly -Times $ExpectedHide
+        $script:AutoHideQueue.Count | Should -Be 0
+    }
+
     It 'does not record an on-air scene when Cinegy disconnects during SHOW' {
         Mock Show-TitlerTemplate {
             [pscustomobject]@{ Success = $false; EventId = ''; Xml = ''; Error = 'connection refused' }

@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.37
+
+Urgent monitoring retains the headline across metadata updates to the same scene. Timed removal checks the device and scene again before acting. An empty saved scene list is valid on startup. Install the matching worker and web package together to keep the Madar monitoring and control operations available.
+
 ## Version 9.1.36
 
 Telegram notices identify the Madar operator of a manual action and distinguish an automatic end from the employee who scheduled it. Attribution travels with the relevant timer, scene, bulletin run or ticker publication. A display label never changes permissions, audience or playout.

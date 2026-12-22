@@ -219,6 +219,7 @@ function Get-WebStatusSnapshot {
             layer = [int]$layer
             key = [string](Get-JsonProp $record 'Key')
             name = Get-WebLayerNameSafe -Layer ([int]$layer)
+            text = [string](Get-JsonProp $record 'ScreenCopy')
             at = ConvertTo-AirStatusWidgetEpoch (Get-JsonProp $record 'At')
             hideAt = if ($timer) { ConvertTo-AirStatusWidgetEpoch (Get-JsonProp $timer 'At') } else { 0 }
             source = if ($source) { $source } else { 'bridge' }

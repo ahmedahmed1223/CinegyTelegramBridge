@@ -18801,6 +18801,10 @@
           },
           "by": {
             "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "nullable": true
           }
         },
         "nullable": true

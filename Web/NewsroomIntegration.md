@@ -34,6 +34,8 @@ Deployments that configure the web server through environment variables can use 
 | `NewsroomIntegration__TokenSha256` | Hex digest of the credential |
 | `NewsroomIntegration__AllowAir` | Defaults to `false`. Set to `true` after approval and rehearsal to enable broadcast commands. |
 
+Authenticated integration responses that reach the endpoint filter include `X-Newsroom-Time-Ms`, the bridge's UTC Unix time in milliseconds as response headers are sent. Use a recent reading from the same station to estimate clock skew before preparing a command. Account for transit time. The existing command window and worker expiry check still apply. If the bridge rejects a deadline, let the operator review the current state before issuing a new command. Never replay a command automatically.
+
 Send `Authorization: Bearer <token>` on every request. Share the original token with the external backend through its secret store. Keep the SHA-256 digest in the station configuration. Send JSON for POST. For any command that changes playout, send `X-Command-Expires-At` with a UTC Unix timestamp **in milliseconds**, up to 15 seconds in the future. Keep both hosts synchronized. The bridge checks expiry again when it takes the command off its queue. To revoke the integration, remove the token digest from the web process configuration and restart it, or revoke the dedicated account in the bridge.
 
 ## Routes
@@ -111,9 +113,11 @@ Create a managed key in **Accounts → API keys** with output capture enabled. U
 | Start a JPEG snapshot of broadcast output | `POST /output/captures` with no body |
 | Read snapshot state | `GET /output/captures/{id}` |
 | Download the JPEG after the capture is ready | `GET /output/captures/{id}/file` |
-| Read the tracked urgent scene and monitoring timestamp | `GET /urgent/on-air` |
+| Read the tracked urgent scene, its public text when available, and the monitoring timestamp | `GET /urgent/on-air` |
 | Inspect, preview, or apply text correction | `POST /urgent/layers/{layer}/text` with `inspect`, `preview`, or `apply` |
 | Review or apply hide/exit | `POST /urgent/layers/{layer}/removal` with `action` set to `preview` or `apply` and `operation` set to `hide` or `exit` |
+
+When available, `tracked.text` carries the bridge's public summary of the current scene, with sensitive values masked. It may be shortened or empty, and older versions may omit it. Display it as plain text. Discard it when the scene changes or disappears. It carries no authorization to edit the layer. Keep using the separate inspection and review steps for edits.
 
 Treat `tracked` as the bridge's record. `lastReadAt` and `freshUntil` are Unix milliseconds. When monitoring is stale, display the scene as unconfirmed. Poll capture status while it is pending. A failed capture has an error state or an HTTP error that the newsroom should display. Keep the download on the newsroom server and serve it through the newsroom session. Capture IDs and review tokens belong to the bridge operator that created them. For correction, send `values` when previewing and applying. For correction and removal, send the returned `review` when applying, and attach the short-lived `X-Command-Expires-At` header.
 

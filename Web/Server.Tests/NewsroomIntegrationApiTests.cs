@@ -9,6 +9,9 @@ using CinegyBridge.Web.Accounts;
 using CinegyBridge.Web.Endpoints;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace CinegyBridge.Web.Tests;
@@ -32,6 +35,36 @@ public sealed class NewsroomIntegrationApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("http://localhost" + Root + "/urgent")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/content/urgent")).StatusCode);
         Assert.DoesNotContain(app.Bridge.Calls, call => call.Op == "content.list");
+    }
+
+    [Fact]
+    public async Task UrgentMonitoringReturnsOnlyPublicScreenCopyForTheCurrentLayer()
+    {
+        using var app = new WebApp();
+        using var configured = Configure(app);
+        using var client = CreateClient(configured);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", Token);
+        const string copy = "Headline: خبر تجريبي · Sensitive: •••";
+        app.Bridge.UrgentAirJson = JsonSerializer.Serialize(new
+        {
+            layer = 7, templateKey = "Urgent", lastReadAt = 1234, freshUntil = 5678,
+            tracked = new { layer = 7, key = "Urgent", name = "Breaking", at = 1200, hideAt = 0,
+                source = "bridge", by = "operator", text = copy, airCopy = "never expose", values = "internal" }
+        });
+        var result = await client.GetFromJsonAsync<JsonElement>(Root + "/urgent/on-air");
+        var tracked = result.GetProperty("tracked");
+        Assert.Equal(copy, tracked.GetProperty("text").GetString());
+        Assert.False(tracked.TryGetProperty("airCopy", out _));
+        Assert.False(tracked.TryGetProperty("values", out _));
+        var call = Assert.Single(app.Bridge.Calls, c => c.Op == "urgent.on-air");
+        using var args = JsonDocument.Parse(call.Args);
+        Assert.Equal(Actor, args.RootElement.GetProperty("actor").GetInt64());
+
+        app.Bridge.UrgentAirJson = """{"layer":7,"templateKey":"Urgent","lastReadAt":5679,"freshUntil":9876,"tracked":{"layer":7,"key":"Urgent","name":"Breaking","at":5670,"hideAt":0,"source":"bridge","by":"operator"}}""";
+        var next = await client.GetFromJsonAsync<JsonElement>(Root + "/urgent/on-air");
+        var current = next.GetProperty("tracked");
+        Assert.Equal(5670, current.GetProperty("at").GetInt64());
+        Assert.False(current.TryGetProperty("text", out _));
     }
 
     [Theory]
@@ -88,6 +121,40 @@ public sealed class NewsroomIntegrationApiTests
             Assert.Equal("anchor", document.RootElement.GetProperty("beforeRowId").GetString());
             Assert.Equal(1, document.RootElement.GetProperty("revision").GetInt32());
         }
+    }
+
+    [Fact]
+    public async Task IntegrationClockIsAuthenticatedAndUsesTheSameStrictCommandWindow()
+    {
+        const string header = "X-Newsroom-Time-Ms";
+        var clock = new FakeTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_953_123_456_789));
+        using var app = new WebApp();
+        using var configured = Configure(app, allowAir: true);
+        using var frozen = configured.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(clock)));
+        using var client = CreateClient(frozen);
+        using var denied = await client.GetAsync(Root + "/urgent");
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        Assert.False(denied.Headers.Contains(header));
+        client.DefaultRequestHeaders.Authorization = new("Bearer", Token);
+        using var read = await client.GetAsync(Root + "/urgent");
+        read.EnsureSuccessStatusCode();
+        Assert.Equal("1953123456789", Assert.Single(read.Headers.GetValues(header)));
+        Assert.True(read.Headers.CacheControl?.NoStore);
+        clock.Advance(TimeSpan.FromMilliseconds(123));
+        var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        var body = new BulletinPlaybackRequest("start", "bulletin-one", Review: "review");
+        foreach (var delta in new[] { 0, 15_001, 15_000 })
+        {
+            client.DefaultRequestHeaders.Remove("X-Command-Expires-At");
+            client.DefaultRequestHeaders.Add("X-Command-Expires-At", (now + delta).ToString(CultureInfo.InvariantCulture));
+            using var reply = await client.PostAsJsonAsync(Root + "/bulletins/playback", body);
+            Assert.Equal(now.ToString(CultureInfo.InvariantCulture), Assert.Single(reply.Headers.GetValues(header)));
+            if (delta == 15_000) continue;
+            Assert.Equal(HttpStatusCode.BadRequest, reply.StatusCode);
+            Assert.DoesNotContain(app.Bridge.Calls, c => c.Op == "bulletin.playback");
+        }
+        Assert.Single(app.Bridge.Calls, c => c.Op == "bulletin.playback");
     }
 
     [Theory]

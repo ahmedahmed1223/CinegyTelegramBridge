@@ -16535,6 +16535,7 @@ export interface components {
             hideAt: number;
             source: string;
             by: string;
+            text?: string | null;
         } | null;
         NewsroomUserRequest: {
             subject: string;

@@ -185,7 +185,11 @@ public sealed record AccountsResponse(IReadOnlyList<WebAccountResponse> Accounts
 public sealed record NewsroomKeyPermissions(string Urgent, string Bulletins, string Ticker, bool Capture = false);
 public sealed record NewsroomUserRequest(string Subject, string Username, NewsroomKeyPermissions Permissions);
 public sealed record NewsroomUsersRequest(bool RequireExternalUser, IReadOnlyList<NewsroomUserRequest> Users);
-public sealed record NewsroomUrgentLayer(int Layer, string Key, string Name, long At, long HideAt, string Source, string By);
+public sealed record NewsroomUrgentLayer(int Layer, string Key, string Name, long At, long HideAt, string Source, string By)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Text { get; init; }
+}
 public sealed record NewsroomUrgentAir(int Layer, string TemplateKey, NewsroomUrgentLayer? Tracked, long LastReadAt, long FreshUntil);
 public sealed record NewsroomIdentity(string? Username, string? Subject, NewsroomKeyPermissions Permissions, bool AirEnabled);
 public sealed record NewsroomKeyRequest(string Label, string Username, NewsroomKeyPermissions Permissions);

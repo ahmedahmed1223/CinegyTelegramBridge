@@ -15,6 +15,12 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.38
+
+Authenticated integration responses include the bridge clock in `X-Newsroom-Time-Ms`. Clients can account for clock differences when setting a command deadline. The 15-second maximum and worker verification are unchanged.
+
+Authorized newsroom clients can now show the public headline from `GET /urgent/on-air` even for read-only viewers. The response includes the bridge's masked summary when available. Editing and air control still require their existing permissions and reviews.
+
 ## Version 9.1.37
 
 Urgent monitoring retains the headline across metadata updates to the same scene. Timed removal checks the device and scene again before acting. An empty saved scene list is valid on startup. Install the matching worker and web package together to keep the Madar monitoring and control operations available.

@@ -31,6 +31,7 @@ function Get-WhatsNewSectionsEn {
         in an English note.
     #>
     return @(
+                @{ Version = '9.1.38'; Items = @('The bridge shares the current public headline with authorized Madar viewers, including those with read-only access.', 'Madar can use the bridge clock to set command deadlines when the two clocks differ.') },
                 @{ Version = '9.1.37'; Items = @('Madar urgent monitoring keeps the headline on scene refresh. The timer rechecks scene identity before removal. Empty snapshots load cleanly.') },
                 @{ Version = '9.1.36'; Items = @('Telegram notices identify the Madar operator for urgent graphics, bulletins and ticker publication. Automatic actions credit the scheduler or timer owner separately.') },
                 @{ Version = '9.1.35'; Items = @('Edit urgent text after a finished bulletin when the engine still reports its scene. The bridge checks both scenes and blocks conflicting fields.') },
@@ -435,6 +436,7 @@ function Get-WhatsNewSections {
     #>
     if ((Get-BridgeLanguage) -eq 'en') { return @(Get-WhatsNewSectionsEn) }
     return @(
+                @{ Version = '9.1.38'; Items = @('يرسل الجسر ملخّص نص العاجل الحالي إلى مدار عند توفره، حتى لمن يملك صلاحية المشاهدة فقط. تبقى القيم الحساسة مخفية.', 'يتيح الجسر لمدار مراعاة فرق الساعة بينهما عند تحديد مهلة أوامر الهواء.') },
                 @{ Version = '9.1.37'; Items = @('يبقى نص العاجل عند تحديث بيانات المشهد نفسه، ويتحقق المؤقّت من هوية المشهد قبل رفعه. تُستعاد قائمة المشاهد الفارغة دون تحذير.') },
                 @{ Version = '9.1.36'; Items = @('تظهر أسماء مستخدمي مدار في تنبيهات العواجل والموجز ونشر الشريط. عند التنفيذ التلقائي يظهر من ضبط المؤقّت أو جدول التشغيل.') },
                 @{ Version = '9.1.35'; Items = @('يمكنك تعديل نص العاجل إذا ظلّ الموجز ظاهرًا في قراءة المحرّك بعد انتهائه وثبتت هويته. يظلّ التعديل محظورًا عند اشتراك الحقول.') },

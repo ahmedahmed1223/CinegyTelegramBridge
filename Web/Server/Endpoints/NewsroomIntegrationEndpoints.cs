@@ -112,6 +112,15 @@ public static partial class ContentEndpoints
     {
         var http = request.HttpContext;
         http.Response.Headers.CacheControl = "no-store";
+        // This filter runs after integration authentication. Timestamp the response
+        // as headers leave, so time spent waiting for the worker is not clock skew.
+        var clock = http.RequestServices.GetRequiredService<TimeProvider>();
+        http.Response.OnStarting(() =>
+        {
+            http.Response.Headers["X-Newsroom-Time-Ms"] =
+                clock.GetUtcNow().ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+            return Task.CompletedTask;
+        });
         if (http.GetEndpoint()?.Metadata.GetMetadata<IntegrationCapture>() is not null)
             return http.User.HasClaim(NewsroomIntegrationAuth.PermissionPrefix + "capture", "true")
                 ? next(request)
@@ -131,7 +140,7 @@ public static partial class ContentEndpoints
         if (!(managed ? NewsroomIntegrationAuth.ManagedAirEnabled(config) : config.GetValue<bool>("NewsroomIntegration:AllowAir")))
             return ValueTask.FromResult<object?>(ApiErrors.Of(403, "integration_air_disabled"));
 
-        var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        var now = clock.GetUtcNow();
         if (!long.TryParse(http.Request.Headers["X-Command-Expires-At"].ToString(), NumberStyles.None,
                 CultureInfo.InvariantCulture, out var expires) ||
             expires <= now.ToUnixTimeMilliseconds() || expires > now.AddSeconds(15).ToUnixTimeMilliseconds())

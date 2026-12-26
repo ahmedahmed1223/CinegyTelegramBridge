@@ -66,6 +66,8 @@ function Sync-OnAirProjection {
         if ([datetime]::TryParse([string]$scene.At, [ref]$parsedAt)) { $at = $parsedAt }
         $script:OnAir[$layer] = @{ Key = [string]$scene.Key; At = $at; UserId = [long]$scene.UserId; ActiveId = [string]$scene.ActiveId; ActiveIdConfirmed = [bool](Get-JsonProp $scene 'ActiveIdConfirmed'); Source = [string]$scene.Source }
         $script:OnAir[$layer].MadarShowName = [string](Get-JsonProp $scene 'MadarShowName')
+        $line = ConvertTo-BridgePublicScreenText (Get-JsonProp $scene 'text')
+        if ($line -and (Get-JsonProp $scene 'Source') -eq 'bridge') { $script:OnAir[$layer].ScreenCopy = $line }
     }
 }
 
@@ -74,6 +76,15 @@ function Set-OnAirCanonicalScenes {
     $script:OnAirScenes = [System.Collections.Generic.List[object]]::new()
     foreach ($scene in $Scenes) { $script:OnAirScenes.Add($scene) }
     Sync-OnAirProjection
+}
+
+function Set-OnAirSceneText {
+    param($Scene, $Record)
+    $line = ConvertTo-BridgePublicScreenText (Get-JsonProp $Record 'ScreenCopy')
+    if ($line -and (Get-JsonProp $Scene 'Source') -eq 'bridge') {
+        Set-JsonProp $Scene 'text' $line
+    }
+    else { Remove-JsonProp $Scene 'text' }
 }
 
 function New-OnAirLayerScene {
@@ -88,6 +99,7 @@ function New-OnAirLayerScene {
     }
     $label = [string](Get-JsonProp $Record 'MadarShowName')
     if ($scene.UserId -gt 0 -and $label) { Set-JsonProp $scene 'MadarShowName' $label }
+    Set-OnAirSceneText -Scene $scene -Record $Record
     return $scene
 }
 
@@ -101,11 +113,31 @@ function Set-OnAirLayerRecord {
     $script:OnAir[$Layer] = $Record
 }
 
+function Test-OnAirScreenIdentity {
+    # Reconcile an unconfirmed client event only to the engine item witnessed
+    # during that SHOW. This proves display text only, never control rights.
+    param([int]$Layer, $Previous, $Status)
+    if (-not $Status -or (Get-JsonProp $Previous 'ActiveIdConfirmed') -or
+        -not (Get-JsonProp $Status 'Success') -or -not (Get-JsonProp $Status 'IsOnAir')) { return $false }
+    $snapshot = $script:LastSuccessfulLayerShows[$Layer]
+    $identity = Get-JsonProp $snapshot 'WebTextIdentity'
+    $id = ([string](Get-JsonProp $identity 'ActiveId')).Trim().Trim('{}')
+    $ticks = [long](Get-JsonProp $identity 'StartedAtTicks')
+    $device = [string](Get-JsonProp $snapshot 'DevicePath')
+    if (-not $id -or -not $device -or $ticks -le 0 -or
+        (Get-JsonProp $snapshot 'Key') -cne (Get-JsonProp $Previous 'Key') -or
+        (Get-JsonProp $snapshot 'ActiveId') -ne (Get-JsonProp $Previous 'ActiveId') -or
+        $id -ne ([string](Get-JsonProp $Status 'ActiveId')).Trim().Trim('{}') -or
+        $ticks -ne (Get-CinegyStatusStartTicks -Status $Status) -or
+        -not (Test-CinegyStatusItemIdentity -Status $Status)) { return $false }
+    return $device -ceq (Resolve-AirGfxDevice -Layer $Layer).StatusPath
+}
+
 function Update-OnAirLayerRecord {
     <# Reconciliation changes Cinegy metadata for the scene represented by the
        compatibility projection. It must never erase other canonical scenes on
        the same Multi layer. #>
-    param([Parameter(Mandatory)][int]$Layer, [Parameter(Mandatory)]$Record)
+    param([Parameter(Mandatory)][int]$Layer, [Parameter(Mandatory)]$Record, [switch]$FreshShow, $Status)
     if ($null -eq $script:OnAirScenes) { $script:OnAirScenes = [System.Collections.Generic.List[object]]::new() }
     $scene = $script:OnAirScenes | Where-Object { [int]$_.Layer -eq $Layer } | Select-Object -First 1
     if ($null -eq $scene) {
@@ -123,7 +155,7 @@ function Update-OnAirLayerRecord {
         if (-not [object]::ReferenceEquals($candidate, $scene)) { $candidate.ActiveId = '' }
     }
     $prev = if ($script:OnAir.ContainsKey($Layer)) { $script:OnAir[$Layer] } else { $null }
-    if ($prev -and (Get-JsonProp $prev 'ScreenCopy')) {
+    if (-not $FreshShow -and $prev -and (Get-JsonProp $prev 'ScreenCopy')) {
         $prevCopy = [string](Get-JsonProp $prev 'ScreenCopy')
         $newCopy = Get-JsonProp $Record 'ScreenCopy'
         $prevKey = [string](Get-JsonProp $prev 'Key')
@@ -136,7 +168,8 @@ function Update-OnAirLayerRecord {
         $newId = ([string](Get-JsonProp $Record 'ActiveId')).Trim().Trim('{}')
         # A layer can host several successive headlines with the same template.
         $sameScene = $prevKey -and $newKey -ceq $prevKey -and $prevAt -and $newAt -ceq $prevAt -and
-            (-not $prevId -or $prevId -eq $newId)
+            (-not $prevId -or $prevId -eq $newId -or
+                (Test-OnAirScreenIdentity -Layer $Layer -Previous $prev -Status $Status))
         if ($sameScene -and $null -eq $newCopy) {
             Set-JsonProp $Record 'ScreenCopy' $prevCopy
         }
@@ -145,6 +178,7 @@ function Update-OnAirLayerRecord {
             Remove-JsonProp $Record 'ScreenCopy'
         }
     }
+    Set-OnAirSceneText -Scene $scene -Record $Record
     $script:OnAir[$Layer] = $Record
 }
 
@@ -158,7 +192,8 @@ function Set-OnAirShownRecord {
     if ([string](Get-Setting 'SceneMode') -eq 'Multi' -and $hasLayerCatalogue) {
         $primary = $script:OnAirScenes | Where-Object { [int]$_.Layer -eq $Layer } | Select-Object -First 1
         Set-JsonProp $primary 'MadarShowName' ([string](Get-JsonProp $Record 'MadarShowName'))
-        Update-OnAirLayerRecord -Layer $Layer -Record $Record
+        if (-not (Get-JsonProp $Record 'Source')) { Set-JsonProp $Record 'Source' 'bridge' }
+        Update-OnAirLayerRecord -Layer $Layer -Record $Record -FreshShow
         return
     }
     Set-OnAirLayerRecord -Layer $Layer -Record $Record
@@ -190,6 +225,7 @@ function Sync-OnAirCanonicalFromProjection {
             [string]$primary.Key -eq [string](Get-JsonProp $record 'Key') -and
             [bool](Get-JsonProp $primary 'ActiveIdConfirmed') -eq [bool](Get-JsonProp $record 'ActiveIdConfirmed')
         if (-not $sameIdentity) { Update-OnAirLayerRecord -Layer ([int]$layer) -Record $record }
+        else { Set-OnAirSceneText -Scene $primary -Record $record }
     }
 }
 
@@ -436,7 +472,7 @@ function Update-OnAirStateFromCinegy {
 
         $checked.Add([int]$layer)
         if ($decision.Action -eq 'update') {
-            Update-OnAirLayerRecord -Layer ([int]$layer) -Record $decision.Record
+            Update-OnAirLayerRecord -Layer ([int]$layer) -Record $decision.Record -Status $status
             $script:OnAirDirty = $true
         }
         elseif ($decision.Action -eq 'remove') {

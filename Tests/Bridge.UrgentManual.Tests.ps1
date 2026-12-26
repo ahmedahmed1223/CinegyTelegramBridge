@@ -66,16 +66,22 @@ Describe 'Full urgent reader and manual single story' {
         }
         finally { $script:LastWebTemplateText.Remove($key) }
     }
-    It 'reviews and corrects a standalone urgent, while a sequence retains control of its own layer' {
+    It 'reviews and corrects a standalone urgent, while a sequence retains control of its own layer (cache <Cache>)' -TestCases @(
+        @{ Cache = $true }
+        @{ Cache = $false }
+    ) {
+        param($Cache)
         $key = $script:MojazUrgentKey
-        $script:LiveCorrectionFixture = @{ Key = $key; Layer = 7; Path = 'C:\test\urgent.cin'; PresetRevision = 'registry' }
-        $script:OnAir[7] = @{ Key = $key; Source = 'bridge' }
+        $script:LiveCorrectionFixture = @{ Key = $key; Layer = 7; Path = 'C:\test\urgent.cin'; PresetRevision = 'registry'
+            Fields = @('Text', 'Secret'); FieldSensitive = @($false, $true) }
+        Set-OnAirLayerRecord -Layer 7 -Record @{ Key = $key; Source = 'bridge'; At = Get-Date; ActiveId = 'fixture'; ScreenCopy = 'Text: قبل' }
         $script:LastSuccessfulLayerShows[7] = @{
             Key = $key; ActiveId = 'submitted-id'; EngineStartedAtTicks = 0L; TemplateRevision = 'registry'
-            EventIdentityConfirmed = $false; DevicePath = 'gfx_7'; Variables = @{ Text = 'قبل' }
+            EventIdentityConfirmed = $false; DevicePath = 'gfx_7'; Variables = @{ Text = 'قبل'; Secret = 'private-snapshot' }
             WebTextIdentity = @{ ActiveId = 'fixture'; StartedAtTicks = 777L }
         }
-        $script:LastWebTemplateText[$key] = @{ Values = @{ Text = 'قبل' }; Path = $script:LiveCorrectionFixture.Path; Layer = 7 }
+        if ($Cache) { $script:LastWebTemplateText[$key] = @{ Values = @{ Text = 'قبل' }; Path = $script:LiveCorrectionFixture.Path; Layer = 7 } }
+        else { $script:LastWebTemplateText.Remove($key) }
         Mock Get-TemplateStore { @{ Map = @{ $script:MojazUrgentKey = $script:LiveCorrectionFixture } } }
         Mock Test-Authorized { $true }
         Mock Test-MaintenanceControl { $true }
@@ -100,7 +106,11 @@ Describe 'Full urgent reader and manual single story' {
             $update.review = $review
             (Invoke-WebAirText -Arguments $update).ok | Should -BeTrue
             Should -Invoke Invoke-SetValues -Times 1 -Exactly -ParameterFilter { $Values.Text -eq 'بعد التصحيح' }
-            $script:LastWebTemplateText[$key].Values.Text | Should -Be 'بعد التصحيح'
+            if ($Cache) { $script:LastWebTemplateText[$key].Values.Text | Should -Be 'بعد التصحيح' }
+            (Get-WebStatusSnapshot).layers[0].text | Should -BeExactly 'Text: بعد التصحيح'
+            $saved = Get-Content -LiteralPath $script:onAirFile -Raw
+            $saved | Should -Not -Match 'private-snapshot'
+            ($saved | ConvertFrom-Json).Scenes[0].text | Should -BeExactly 'Text: بعد التصحيح'
             $update.action = 'preview'
             $update.review = $null
             $update.review = (Invoke-WebAirText -Arguments $update).data.plan.review

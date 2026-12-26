@@ -15,6 +15,10 @@ those scripts were refactored into reusable functions in
 `Modules/CinegyAirTitler.psm1`, and `TelegramBridge.ps1` wires them to a Telegram
 long-polling loop.
 
+## Version 9.1.39
+
+Direct template pushes retain a bounded, masked display summary in the bridge scene state and the named pipe status response. Consumers such as AQ Tasks can read `status.layers[].text` even when no urgent list or cycle is active. Old state without text stays empty until a fresh show or a verified edit. The copy is informational only and never authorizes a command.
+
 ## Version 9.1.38
 
 Authenticated integration responses include the bridge clock in `X-Newsroom-Time-Ms`. Clients can account for clock differences when setting a command deadline. The 15-second maximum and worker verification are unchanged.

@@ -58,7 +58,10 @@ function Format-OnAirScreenCopy {
         if ($value) { "${name}: $value" }
     }
     $text = (@($parts) -join ' · ')
-    if ($MaxChars -gt 0 -and $text.Length -gt $MaxChars) { $text = $text.Substring(0, $MaxChars) + '…' }
+    if ($MaxChars -gt 0 -and $text.Length -gt $MaxChars) {
+        if ([char]::IsHighSurrogate($text[$MaxChars - 1])) { $MaxChars-- }
+        $text = $text.Substring(0, $MaxChars) + '…'
+    }
     return $text
 }
 
@@ -589,6 +592,19 @@ function Get-CorrelatedLayerSnapshot {
     return $snapshot
 }
 
+function Test-CinegyStatusItemIdentity {
+    param($Status)
+    try {
+        $item = ([xml][string](Get-JsonProp $Status 'ActiveXml')).SelectSingleNode('/Item')
+        $statusEvent = [guid]::Empty
+        $detailEvent = [guid]::Empty
+        return $item -and [guid]::TryParse([string](Get-JsonProp $Status 'ActiveId'), [ref]$statusEvent) -and
+            [guid]::TryParse($item.GetAttribute('Id'), [ref]$detailEvent) -and $detailEvent -ne [guid]::Empty -and
+            $detailEvent -eq $statusEvent -and $item.GetAttribute('IsEmpty') -notmatch '^(y|yes|true|1)$'
+    }
+    catch { return $false }
+}
+
 function Get-VerifiedCinegyShowIdentity {
     <#
         Resolve the engine's active item while the successful SHOW operation is
@@ -640,15 +656,7 @@ function Get-VerifiedCinegyShowIdentity {
     $startedAt = Get-CinegyStatusStartedAtUtc -Status $status
     $consistentItem = $false
     if ($CaptureUrgentEvent -or $WebTextShowIssuedAt -ne [datetime]::MinValue) {
-        try {
-            $item = ([xml][string](Get-JsonProp $status 'ActiveXml')).SelectSingleNode('/Item')
-            $statusEvent = [guid]::Empty
-            $detailEvent = [guid]::Empty
-            $consistentItem = $item -and [guid]::TryParse($activeId, [ref]$statusEvent) -and
-                [guid]::TryParse($item.GetAttribute('Id'), [ref]$detailEvent) -and $detailEvent -ne [guid]::Empty -and
-                $detailEvent -eq $statusEvent -and $item.GetAttribute('IsEmpty') -notmatch '^(y|yes|true|1)$'
-        }
-        catch { $consistentItem = $false }
+        $consistentItem = Test-CinegyStatusItemIdentity -Status $status
     }
     # Some Cinegy versions assign an engine ID different from the submitted
     # ID. Live text can follow that new item only when both reads agree and
@@ -1109,10 +1117,8 @@ function Invoke-ShowTemplateResult {
             # number and nothing else, and the history could only report that
             # something was hidden - never which strap.
             AirCopy = $auditedValues
-            # What it says, for whoever is about to take it off. Kept apart
-            # from AirCopy on purpose: that one is gated by the audit setting
-            # because audit.jsonl is archived for ever, while this is read
-            # once on a confirmation screen and thrown away with the record.
+            # Only the bounded public line accompanies this scene across a
+            # restart. Never persist the audit copy or raw variable snapshot.
             ScreenCopy = (Format-OnAirScreenCopy -Key $Key -Variables $publicValues)
         }
         Save-OnAirState

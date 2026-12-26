@@ -156,8 +156,12 @@ function Invoke-WebAirText {
         $sharedValues = Copy-ShowVariables -Variables (Get-JsonProp $shared 'Values')
         foreach ($name in $patch.Keys) { $sharedValues[$name] = $patch[$name] }
         Set-JsonProp $shared 'Values' $sharedValues
-        Set-JsonProp $current 'ScreenCopy' (Format-OnAirScreenCopy -Key $key -Variables $sharedValues)
     }
+    # Derive display text from this verified scene, even if the separate
+    # editor cache is empty. Only the masked, bounded text is persisted.
+    $publicValues = Get-PublicTemplateValues -Template $template -Variables $newSnapshot.Variables
+    Set-JsonProp $current 'ScreenCopy' (Format-OnAirScreenCopy -Key $key -Variables $publicValues)
+    Save-OnAirState
     Publish-WebChannelState -Force
     return @{ ok = $true; data = @{ accepted = $true } }
 }

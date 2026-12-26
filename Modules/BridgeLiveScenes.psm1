@@ -29,6 +29,17 @@ function Get-BridgeLegacySceneId {
     return "legacy-$(([Convert]::ToHexString($hash)).Substring(0, 16).ToLowerInvariant())"
 }
 
+function ConvertTo-BridgePublicScreenText {
+    # The only persisted copy is the short, already public confirmation line.
+    # Never promote Variables, AirCopy or an arbitrary object to public text.
+    param([AllowNull()]$Value)
+    if ($Value -isnot [string]) { return '' }
+    $line = ($Value -replace '[\p{Cc}\u2028\u2029]+', ' ').Trim()
+    if ($line.Length -le 200) { return $line }
+    $stop = if ([char]::IsHighSurrogate($line[199])) { 199 } else { 200 }
+    return $line.Substring(0, $stop) + '…'
+}
+
 function New-BridgeLiveSceneRecord {
     param(
         [Parameter(Mandatory)]$Record,
@@ -61,6 +72,10 @@ function New-BridgeLiveSceneRecord {
     $label = [string](Get-BridgeLiveSceneValue -Object $Record -Name 'MadarShowName')
     if ($scene.UserId -gt 0 -and $label -and $label.Length -le 100) {
         $scene | Add-Member -NotePropertyName MadarShowName -NotePropertyValue $label
+    }
+    if (-not $Legacy -and $scene.Source -eq 'bridge') {
+        $line = ConvertTo-BridgePublicScreenText (Get-BridgeLiveSceneValue -Object $Record -Name 'text')
+        if ($line) { $scene | Add-Member -NotePropertyName text -NotePropertyValue $line }
     }
     return $scene
 }
@@ -150,4 +165,4 @@ function Test-BridgeSceneMode {
     return [pscustomobject]@{ Mode = 'Single'; Verified = $verified; Error = $modeError }
 }
 
-Export-ModuleMember -Function ConvertTo-BridgeLiveSceneState, Get-BridgeLiveScenes, Get-BridgeLiveScenesForLayer, Test-BridgeSceneMode
+Export-ModuleMember -Function ConvertTo-BridgeLiveSceneState, Get-BridgeLiveScenes, Get-BridgeLiveScenesForLayer, Test-BridgeSceneMode, ConvertTo-BridgePublicScreenText

@@ -115,6 +115,11 @@ Describe 'Safe in-memory layer rollback' {
         }
         Should -Invoke Write-BridgeLog -Times 0 -Exactly -ParameterFilter { $Message -match 'synthetic-value' }
         $script:OnAir[5].ScreenCopy | Should -Not -Match 'synthetic-value'
+        $published = @((Get-WebStatusSnapshot).layers | Where-Object layer -eq 5)
+        $published.Count | Should -Be 1
+        $published[0].text | Should -BeExactly 'Title: public-copy'
+        $publicScene = @($script:OnAirScenes | Where-Object Layer -eq 5)
+        $publicScene[0].text | Should -BeExactly $published[0].text
         $script:LastShow[[long]10].Variables.ContainsKey('Secret') | Should -BeFalse
         $script:LastShowAttempts['10'].Variables.ContainsKey('Secret') | Should -BeFalse
     }
@@ -447,8 +452,11 @@ Describe 'SHOW identity tracking' {
         $script:TimedUrgentShowAt = $null
         $script:TimedUrgentActiveId = '{bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}'
         $script:TimedUrgentDetailId = if ($DetailsMatch) { $script:TimedUrgentActiveId } else { '{cccccccc-cccc-cccc-cccc-cccccccccccc}' }
-        Mock Get-Setting { $true } -ParameterFilter { $Name -eq 'WebAccessEnabled' }
-        Mock Get-Setting { 'Single' } -ParameterFilter { $Name -eq 'SceneMode' }
+        Mock Get-Setting {
+            if ($Name -eq 'WebAccessEnabled') { return $true }
+            if ($Name -eq 'SceneMode') { return 'Single' }
+            return Get-BridgeSetting -Config $config -Defaults $script:DefaultSettings -Name $Name
+        }
         Mock Get-WebRollbackDirectDevice { '4' }
         Mock Save-AutoHideQueue { $true }
         Mock Show-TitlerTemplate {
@@ -1252,6 +1260,101 @@ Describe 'On-air identity persistence' {
     AfterEach {
         $OnAir.Clear()
         $script:onAirFile = $script:OriginalOnAirFileForTest
+    }
+
+    It 'keeps only bounded public screen text across a metadata refresh, save and restart' {
+        $time = Get-Date
+        $line = 'عنوان' + "`r`n" + ('خ' * 230)
+        $expected = 'عنوان ' + ('خ' * 194) + '…'
+        Set-OnAirShownRecord -Layer 7 -Record @{
+            Key = 'Urgent'; At = $time; ActiveId = 'A'; ScreenCopy = $line
+            AirCopy = 'not-for-status'; Variables = @{ Text = 'private-source' }
+        }
+        Save-OnAirState
+        $json = Get-Content $script:onAirFile -Raw
+        $json | Should -Not -Match 'not-for-status|private-source|Variables|AirCopy'
+        ($json | ConvertFrom-Json).Scenes[0].text | Should -BeExactly $expected
+        Set-OnAirCanonicalScenes -Scenes @()
+        Import-OnAirState
+        (Get-WebStatusSnapshot).layers[0].text | Should -BeExactly $expected
+        $refreshed = $script:OnAir[7].Clone()
+        $refreshed.Remove('ScreenCopy')
+        $refreshed.LastVerifiedAtUtc = [datetime]::UtcNow.ToString('o')
+        Update-OnAirLayerRecord -Layer 7 -Record $refreshed
+        (Get-WebStatusSnapshot).layers[0].text | Should -BeExactly $expected
+        $refreshed.ScreenCopy = 'النص المصحّح'
+        Save-OnAirState
+        (Get-Content $script:onAirFile -Raw | ConvertFrom-Json).Scenes[0].text | Should -BeExactly 'النص المصحّح'
+    }
+
+    It 'keeps an explicitly repeated headline on a Multi SHOW but never carries it into a replacement' {
+        Mock Get-Setting { 'Multi' } -ParameterFilter { $Name -eq 'SceneMode' }
+        $time = Get-Date
+        foreach ($eventId in 'first', 'second') {
+            Set-OnAirShownRecord -Layer 7 -Record @{
+                Key = 'Urgent'; At = $time; ActiveId = $eventId; ActiveIdConfirmed = $true; ScreenCopy = 'العاجل نفسه'
+            }
+            $time = $time.AddSeconds(1)
+        }
+        Save-OnAirState
+        Set-OnAirCanonicalScenes -Scenes @()
+        Import-OnAirState
+        $script:OnAir[7].ActiveId | Should -Be 'second'
+        (Get-WebStatusSnapshot).layers[0].text | Should -BeExactly 'العاجل نفسه'
+        $replacement = $script:OnAir[7].Clone()
+        $replacement.ActiveId = 'different'
+        Update-OnAirLayerRecord -Layer 7 -Record $replacement
+        Save-OnAirState
+        (Get-Content $script:onAirFile -Raw) | Should -Not -Match 'العاجل نفسه'
+        Set-OnAirCanonicalScenes -Scenes @()
+        Import-OnAirState
+        (Get-WebStatusSnapshot).layers[0].text | Should -BeNullOrEmpty
+    }
+
+    It 'binds screen text to a reconciled engine ID only for the original direct push (<Mismatch>)' -TestCases @(
+        @{ Mismatch = 'none' }
+        @{ Mismatch = 'device' }
+        @{ Mismatch = 'engine' }
+        @{ Mismatch = 'client' }
+        @{ Mismatch = 'start' }
+        @{ Mismatch = 'xml-id' }
+        @{ Mismatch = 'empty' }
+        @{ Mismatch = 'unverified' }
+    ) {
+        param($Mismatch)
+        Mock Resolve-AirGfxDevice { @{ StatusPath = 'gfx_7' } }
+        $record = @{ Key = 'Urgent'; At = Get-Date; ActiveId = 'client'; ActiveIdConfirmed = $false; ScreenCopy = 'خبر ميداني' }
+        $engineId = '{bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}'
+        $status = @{ Success = $true; IsOnAir = $true; ActiveId = $engineId
+            ActiveXml = '<Item Id="{bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}" ScheduledAt="2026-10-20T10:15:16.125Z"/>' }
+        $proof = @{ ActiveId = $engineId; StartedAtTicks = Get-CinegyStatusStartTicks -Status $status }
+        $show = @{ Key = 'Urgent'; ActiveId = 'client'; DevicePath = 'gfx_7'; WebTextIdentity = $proof }
+        switch ($Mismatch) {
+            'device' { $show.DevicePath = 'gfx_8' }
+            'engine' { $proof.ActiveId = 'another' }
+            'client' { $show.ActiveId = 'earlier' }
+            'start' { $proof.StartedAtTicks++ }
+            'xml-id' { $status.ActiveXml = $status.ActiveXml.Replace('bbbbbbbb-', 'cccccccc-') }
+            'empty' { $status.ActiveXml = $status.ActiveXml.Replace('/>', ' IsEmpty="y"/>') }
+            'unverified' { $show.Remove('WebTextIdentity') }
+        }
+        $previous = $script:LastSuccessfulLayerShows[7]
+        try {
+            $script:LastSuccessfulLayerShows[7] = $show
+            Set-OnAirShownRecord -Layer 7 -Record $record
+            $reconciled = $record.Clone()
+            $reconciled.ActiveId = $engineId
+            Update-OnAirLayerRecord -Layer 7 -Record $reconciled -Status $status
+            Save-OnAirState
+            Set-OnAirCanonicalScenes -Scenes @()
+            Import-OnAirState
+            $expected = if ($Mismatch -eq 'none') { 'خبر ميداني' } else { '' }
+            (Get-WebStatusSnapshot).layers[0].text | Should -BeExactly $expected
+        }
+        finally {
+            if ($null -eq $previous) { $script:LastSuccessfulLayerShows.Remove(7) }
+            else { $script:LastSuccessfulLayerShows[7] = $previous }
+        }
     }
 
     It 'restores the SHOW event id after a bridge restart' {

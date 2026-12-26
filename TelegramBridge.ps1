@@ -56,7 +56,7 @@ $ErrorActionPreference = "Stop"
 
 # Bump on every functional change. Shown in ℹ️ الحالة and logged at startup so
 # "which build is actually running?" is answerable without diffing files.
-$script:BridgeVersion = '9.1.38'
+$script:BridgeVersion = '9.1.39'
 
 
 $scriptRoot = Split-Path -Path $MyInvocation.MyCommand.Path -Parent

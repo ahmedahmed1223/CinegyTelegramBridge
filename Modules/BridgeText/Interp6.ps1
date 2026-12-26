@@ -76,6 +76,7 @@ function Add-BridgeTextInterp6 {
     $catalogue['flow.leftBlank'] = @{ ar = '{0}: <i>(متروك)</i>'; en = '{0}: <i>(left blank)</i>' }
     $catalogue['flow.textTooLong'] = @{ ar = '❌ النص طويل جدًا ({0} حرفًا) والحد الأقصى {1} حرفًا. أرسل نصًا أقصر.'; en = '❌ That text is too long ({0} characters) and the limit is {1}. Send a shorter one.' }
     $catalogue['flow.limitIs'] = @{ ar = '     <i>الحد: {0} حرفًا</i>'; en = '     <i>The limit: {0} characters</i>' }
+    $catalogue['flow.removalSystemActor'] = @{ ar = 'النظام (تلقائيًا)'; en = 'System (automatic)' }
     $catalogue['flow.hideAudit'] = @{ ar = '🙈 إخفاء طبقة {0} - بواسطة {1}'; en = '🙈 Layer {0} hidden - by {1}' }
     $catalogue['flow.hideNotConfirmed'] = @{ ar = "🕓 أُرسل أمر إخفاء الطبقة {0} وقبِله Cinegy، لكن لم يُؤكَّد رفعها بعد.`nتبقى معروضة هنا كأنها على الهواء حتى يصل التأكيد."; en = "🕓 The command to hide layer {0} was sent and Cinegy took it, but the layer is not confirmed down yet.`nIt stays here as though on air until the confirmation arrives." }
     $catalogue['flow.hidden'] = @{ ar = '✅ تم إخفاء الطبقة {0}.'; en = '✅ Layer {0} was hidden.' }
